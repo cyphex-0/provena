@@ -1,0 +1,42 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Tests & local scratch/storage
+tests/
+tmp/
+data/
+*.tmp
+*.storage
+
+# Environment files & secrets
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.secret
+credentials.local.json
+byok*.json
+
+# VCS & OS metadata
+.git/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
