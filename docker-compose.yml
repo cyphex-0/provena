@@ -1,0 +1,101 @@
+name: provena
+
+services:
+  postgres:
+    # Pinned to match Neon's documented pgvector 0.8.7 extversion on Postgres 17 (verify live project in P33)
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:?Set POSTGRES_USER in .env.docker}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}"
+      POSTGRES_DB: "${POSTGRES_DB:?Set POSTGRES_DB in .env.docker}"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env.docker
+        required: false
+    environment:
+      # Hard-locked single worker under JOB_RUNNER_MODE=inprocess_db
+      PORT: "8000"
+      WEB_CONCURRENCY: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - backend_storage:/data/storage
+    # Enable in P06 once strictly DB-free /api/v1/health lands (never point healthchecks at /ready):
+    # healthcheck:
+    #   test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"]
+    #   interval: 15s
+    #   timeout: 5s
+    #   retries: 3
+    #   start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}"
+        NEXT_PUBLIC_AUTH_TRANSPORT: "${NEXT_PUBLIC_AUTH_TRANSPORT:-cookie}"
+        NEXT_PUBLIC_UPLOAD_STRATEGY: "${NEXT_PUBLIC_UPLOAD_STRATEGY:-direct_backend}"
+        NEXT_PUBLIC_S3_ORIGIN: "${NEXT_PUBLIC_S3_ORIGIN:-}"
+        NEXT_PUBLIC_TURNSTILE_MODE: "${NEXT_PUBLIC_TURNSTILE_MODE:-off}"
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}"
+    restart: unless-stopped
+    environment:
+      # Least privilege: expose ONLY the 6 NEXT_PUBLIC_* vars to Next.js (never backend secrets via env_file)
+      NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}"
+      NEXT_PUBLIC_AUTH_TRANSPORT: "${NEXT_PUBLIC_AUTH_TRANSPORT:-cookie}"
+      NEXT_PUBLIC_UPLOAD_STRATEGY: "${NEXT_PUBLIC_UPLOAD_STRATEGY:-direct_backend}"
+      NEXT_PUBLIC_S3_ORIGIN: "${NEXT_PUBLIC_S3_ORIGIN:-}"
+      NEXT_PUBLIC_TURNSTILE_MODE: "${NEXT_PUBLIC_TURNSTILE_MODE:-off}"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}"
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Optional Redis profile (disabled by default; enable with: docker compose --profile redis up)
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+  backend_storage:

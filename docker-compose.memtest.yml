@@ -1,0 +1,12 @@
+# Resource-cap override simulating Render Free limits for P32 profiling.
+# Usage: docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.memtest.yml up -d
+services:
+  backend:
+    # Match memswap_limit to mem_limit so swap does not mask Render Free OOM kills
+    mem_limit: 512m
+    memswap_limit: 512m
+    # Conservative cap in 0.1-0.25 range (0.1 vCPU is the stricter Render Free floor)
+    cpus: 0.25
+    environment:
+      WEB_CONCURRENCY: "1"
+      MAX_CONCURRENT_INGEST_JOBS: "1"
