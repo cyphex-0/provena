@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "snapshot_date": null,
+  "notes": "Scaffold only. Populated with December 2026 candidate snapshot entries (including verification_status and verified_at) in Phase P04. Zero hardcoded model IDs in application source code.",
+  "providers": [],
+  "models": [],
+  "embedding_profiles": [],
+  "default_routing": {},
+  "default_fallbacks": {}
+}

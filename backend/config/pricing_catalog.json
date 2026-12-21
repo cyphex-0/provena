@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0.0",
+  "currency": "USD",
+  "snapshot_date": null,
+  "notes": "Scaffold only. Populated with per-1M token and Vision-page pricing estimates in Phase P04.",
+  "model_rates": {},
+  "vision_page_rates": {}
+}
