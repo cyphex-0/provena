@@ -1,0 +1,68 @@
+# Environment variables & local secrets
+.env
+.env.*
+!.env.*.example
+
+# BYOK secrets, keys & local credentials
+*.pem
+*.key
+*.pfx
+*.p12
+*.secret
+credentials.local.json
+byok*.json
+
+# Impeccable shared metadata MUST stay trackable (PRODUCT.md, DESIGN.md, briefs, config.json)
+# Ignore ONLY local machine config
+.impeccable/config.local.json
+
+# Local object storage volumes
+data/
+*.storage
+
+# Python virtualenvs & caches
+.venv/
+backend/.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.vercel/
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# Test & QA reports
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+coverage/
+
+# Temporary & uploaded test artifacts
+tmp/
+backend/tmp/
+test-uploads/
+*.tmp
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
