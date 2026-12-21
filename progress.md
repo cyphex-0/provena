@@ -62,8 +62,8 @@
 
 ## Deferred External Inputs Checklist
 
-- [ ] **Docker Desktop running before `P02`:** Verify `docker info` exits `0` before running `docker compose build` / `up` in `P02` (was stopped during initial planning probe, running at final `Prompt 00` probe).
-- [ ] **Target Neon region `pgvector` `extversion` (before `P02`):** Query `SELECT extversion FROM pg_extension WHERE extname = 'vector';` (or verify `0.8.x` vs `1.0.0` in target Neon region) before locking `pgvector/pgvector:<neon-matched-tag>-pg17` in `docker-compose.yml`.
+- [x] **Docker Desktop running before `P02`:** Verified `Server Version: 29.10.2` during `P02` builds and Postgres extension checks.
+- [x] **Target Neon `pgvector` `extversion` (docs check for `P02`, live check in `P33`):** No `provena` project exists yet in `aws-ap-southeast-1`; Neon's live docs (`neon.com/docs/extensions/pg-extensions`) confirm `pgvector` `0.8.7` across Postgres 14–19, `pg_trgm` `1.6`, and `citext` `1.6` (PG17) / `1.8` (PG18–19). Pinned `pgvector/pgvector:0.8.7-pg17` locally; **re-verify live `pg_version` (select PG17 at creation; Neon defaults new projects to PG18) and `SELECT extversion FROM pg_extension WHERE extname = 'vector';` in `P33`.**
 - [ ] **Live AI Provider API Keys (before `P12` live OCR benchmark, `P18` live eval, and `P33` cloud cutover):** Google AI Studio, OpenRouter, Groq, Cloudflare Workers AI, optional Jina / Cohere. Run `backend/scripts/verify_catalog.py` live against real accounts before benchmarking or cutover.
 - [ ] **Cloud Deployment Credentials (before `P33`):**
   - Neon project: `DATABASE_URL` (pooled `-pooler`), `DATABASE_URL_DIRECT` (unpooled), Neon Object Storage S3 endpoint/bucket/credentials (path-style regional endpoint).
@@ -80,7 +80,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Prompt 00` | `PRE-PHASE` | `[PRE-PHASE]` | Git Init (`--local`), Global `uv` + Python 3.12, Toolchain Verification & `progress.md` Bootstrap | `DONE` | `adf330e` (baseline); Commit 2 lands `progress.md` |
 | `Prompt 01` | `P01` | `[FOUNDATION]` | Monorepo Scaffolding, Tooling & Quality Gates | `DONE` | `dfc9ba3`, `cacfee8`, `549faa2` (+ Commit 4 `progress.md`) |
-| `Prompt 02` | `P02` | `[FOUNDATION]` | Dual-Environment Docker Compose, `docker-compose.memtest.yml` & Env Configuration Templates | `PENDING` | — |
+| `Prompt 02` | `P02` | `[FOUNDATION]` | Dual-Environment Docker Compose, `docker-compose.memtest.yml` & Env Configuration Templates | `DONE` | `da774bf`, `cabce03`, `49260e7`, `4ea3c53` (+ Commit 5 `progress.md`) |
 | `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `PENDING` | — |
 | `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `PENDING` | — |
 | `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `PENDING` | — |
@@ -303,3 +303,105 @@ Root Isolation, Lockfile & .gitignore (inside g:\programming\provena):
    - `backend/Dockerfile`: slim Python 3.12, `uv sync --no-dev --frozen` (or equivalent lockfile install), `fonts-noto-bengali` + minimal Pango/HarfBuzz/Cairo libs for `weasyprint==70.0`, non-root user, writable `/data/storage`, locked `uvicorn provena.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1`, zero GPU/CUDA/PyTorch wheels.
    - `frontend/Dockerfile`: multi-stage standalone Next.js build (`frontend/.next/standalone` already verified; `frontend/public/.gitkeep` already tracked for `COPY public`).
 4. **Env Templates:** Create `.env.docker.example` and `.env.cloud.example` matching `implementation.md §4.2` — root `.gitignore` already allows `!.env.*.example`.
+
+---
+
+## Prompt 02 — P02 Dual-Env Docker Compose & Env Templates
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[FOUNDATION]`
+- **Summary:** Built reproducible multi-stage Docker images for `backend/` (`python:3.12-slim-bookworm` + `uv:0.14.0` + WeasyPrint 70.0 + `fonts-noto-core` + `fonts-dejavu-core` + single-worker `uvicorn`) and `frontend/` (`node:24.24-slim` standalone Next.js 16), Compose orchestration (`pgvector/pgvector:0.8.7-pg17`, optional `redis` profile, loopback-only ports, least-privilege `frontend` env), `docker-compose.memtest.yml` (512 MB / 512 MB swap / 0.25 CPU), and complete `.env.docker.example` & `.env.cloud.example` templates matching 100% of `implementation.md §4.2` (80 spec variables + 4 Compose Postgres init helpers). Zero application routes, models, migrations, UI pages, or real `.env*` files were created.
+
+### Exact Files Created / Modified
+- **Backend Image (`da774bf`):**
+  - `backend/Dockerfile` (`python:3.12-slim-bookworm`, `ghcr.io/astral-sh/uv:0.14.0`, `--frozen --no-dev --no-editable`, zero GPU/CUDA/PyTorch wheels, no `uv`/`pytest`/`ruff`/`mypy` in runtime stage, `ca-certificates` + `fontconfig` + `fonts-dejavu-core` + `fonts-noto-core` + Pango/HarfBuzz/Cairo/`libgdk-pixbuf2.0-0`/`shared-mime-info`, non-root `provena` UID `10001`, writable `/data/storage`, root-owned read-only `/app`, `HOME=/tmp`, `XDG_CACHE_HOME=/tmp/.cache`, `COPY pyproject.toml alembic.ini* ./`, `src/`, `config/`, `alembic/`, `seed/`, `.venv/bin` on `PATH`, `CMD ["sh", "-c", "exec uvicorn provena.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]`)
+  - `backend/.dockerignore`
+- **Frontend Image (`cabce03`):**
+  - `frontend/Dockerfile` (`node:24.24-slim` 3-stage `deps`→`builder`→`runner`, `npm ci`, build-time `NEXT_PUBLIC_*` `ARG`s, copies `public/`, `.next/standalone`, `.next/static`, writable `.next/cache`, non-root `nextjs` UID `10001`, `CMD ["node", "server.js"]`)
+  - `frontend/.dockerignore`
+- **Compose Stack & Memtest (`49260e7`):**
+  - `docker-compose.yml` (`name: provena`, no deprecated `version:` key, pinned `pgvector/pgvector:0.8.7-pg17`, fail-closed `${POSTGRES_*}` required interpolation, loopback `127.0.0.1` bindings for `5432`/`8000`/`3000`/`6379`, `backend` `env_file: [{ path: .env.docker, required: false }]` + `WEB_CONCURRENCY: "1"` + `backend_storage:/data/storage` + commented `P06` `/api/v1/health` probe, **least-privilege `frontend.environment` with ONLY the 6 `NEXT_PUBLIC_*` vars — no `env_file`**, optional `redis:7-alpine` strictly under `profiles: ["redis"]` with `--maxmemory 64mb`)
+  - `docker-compose.memtest.yml` (`mem_limit: 512m`, `memswap_limit: 512m`, `cpus: 0.25`, `WEB_CONCURRENCY: "1"`, `MAX_CONCURRENT_INGEST_JOBS: "1"`)
+- **Env Templates (`4ea3c53`):**
+  - `.env.docker.example` (80 spec vars + `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`/`POSTGRES_PORT`; `cookie` + `direct_backend` + `local` + `direct` + `disable` + `TURNSTILE_MODE=off` + `WEB_CONCURRENCY=1`; Python `secrets` commands — zero `openssl`)
+  - `.env.cloud.example` (80 spec vars; `bearer` + `presigned_s3` + `s3` + `path` + `pgbouncer` + `require` + `COOKIE_SECURE=true` + `ALLOW_PRIVATE_CUSTOM_ENDPOINTS=false` + `ALLOW_HTTP_CUSTOM_ENDPOINTS=false` + `TURNSTILE_MODE=optional` + `TRUSTED_PROXY_COUNT=1` + Render 512 MB Argon2id tuning + `WEB_CONCURRENCY=1`; zero backend secrets for Vercel)
+- **Progress Log (Commit 5):**
+  - `progress.md` (updated tracker + checklist + appended this section)
+
+### Key Engineering Decisions & Refinements Applied
+1. **Debian `fonts-noto-core` (Not Standalone `fonts-noto-bengali`):** Debian Bookworm/Trixie do not publish a standalone `fonts-noto-bengali` apt package; `Noto Sans Bengali` & `Noto Serif Bengali` ship in `fonts-noto-core` (12.2 MB download / ~42 MB installed). Paired explicitly with `fonts-dejavu-core` (~3 MB) for deterministic Latin sans/mono glyphs (`DejaVu Sans`, `DejaVu Sans Mono`, `DejaVu Serif`) without relying on `fontconfig-config`'s implicit `OR` dependency.
+2. **Least-Privilege `frontend.environment`:** Dropped `env_file: .env.docker` from `frontend` (tightening `Prompt 02` literal wording per `sharp-edges`) so `DATABASE_URL`, `BYOK_KEK_KEYS`, `ASSET_URL_SIGNING_KEY`, `S3_SECRET_ACCESS_KEY`, `TURNSTILE_SECRET_KEY`, and `SYSTEM_*_API_KEY` never enter the Next.js Node runtime `process.env`. Only the 6 `NEXT_PUBLIC_*` vars are passed.
+3. **`alembic.ini*` Forward-Compatibility:** Because `backend/alembic.ini` lands in `P05`, `COPY pyproject.toml alembic.ini* ./` guarantees BuildKit succeeds cleanly today and automatically copies `alembic.ini` once `P05` adds it.
+4. **Placeholder Volume Cleanup (`down -v`):** Step 5 verification used `docker compose --env-file .env.docker.example down -v` so `provena_postgres_data` was NOT left initialized with `CHANGE_ME_LOCAL_ONLY_MIN_16_CHARS`. Normal developer workflows using real `.env.docker` should continue using plain `down` (no `-v`).
+5. **Pinned `pgvector` vs Live Neon (`P33` Reminder):**
+   - Pinned image: **`pgvector/pgvector:0.8.7-pg17`** (`PostgreSQL 17.12` on Debian 12).
+   - Observed extensions (both `pg_available_extensions.name` and installed `pg_extension.extname`): **`vector 0.8.7`**, **`pg_trgm 1.6`**, **`citext 1.6`** — exact match to Neon's documented PG17 matrix (`neon.com/docs/extensions/pg-extensions`).
+   - **Mandatory `P33` check:** No `provena` project exists yet in Neon (`aws-ap-southeast-1`; existing unrelated projects were not woken). Neon defaults new projects to **Postgres 18** — explicitly select **Postgres 17** when creating the `provena` project and re-verify `SELECT extversion FROM pg_extension WHERE extname = 'vector';` live in `P33`.
+
+### Verification Commands & Pass Outputs (Captured Live)
+```text
+Docker Engine & Compose Config:
+  docker info | Select-String 'Server Version'           -> Server Version: 29.10.2
+  compose config --quiet                                 -> compose=0
+  compose + memtest config --quiet                       -> memtest=0
+  default services                                       -> backend, frontend, postgres (no redis)
+  --profile redis services                               -> backend, frontend, postgres, redis
+  frontend.environment keys                              -> EXACTLY the 6 NEXT_PUBLIC_* vars
+  config without --env-file                              -> fail-closed exit 1 (missing POSTGRES_USER/PASSWORD/DB)
+  memtest rendered backend                               -> mem_limit=536870912 (512m), memswap_limit=536870912, cpus=0.25
+  Compose env_file BYOK_KEK_KEYS JSON test               -> {"v1":"CHANGE_ME_BASE64_32_BYTES_FROM_PYTHON_SECRETS"} (intact)
+
+Image Builds & Sizes:
+  docker compose --env-file .env.docker.example build backend frontend -> exit 0
+  provena-backend:latest  -> 714MB
+  provena-frontend:latest -> 380MB
+  pgvector/pgvector:0.8.7-pg17 -> 653MB
+
+Backend Container Verification:
+  fc-list :lang=bn:
+    /usr/share/fonts/truetype/noto/NotoSansBengali-Bold.ttf: Noto Sans Bengali:style=Bold
+    /usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf: Noto Sans Bengali:style=Regular
+    /usr/share/fonts/truetype/noto/NotoSerifBengali-Bold.ttf: Noto Serif Bengali:style=Bold
+    /usr/share/fonts/truetype/noto/NotoSerifBengali-Regular.ttf: Noto Serif Bengali:style=Regular
+  DejaVu/Noto families -> DejaVu Sans, DejaVu Sans Mono, DejaVu Serif, Noto Sans Bengali, Noto Serif Bengali
+  id / python          -> uid=10001(provena) gid=10001(provena) | /app/.venv/bin/python
+  /app contents        -> .venv, alembic, config, pyproject.toml, seed, src (app_readonly=ok)
+  /data/storage        -> owned by provena:provena (storage_writable=ok)
+  dev tools check      -> no_dev_tools=ok (uv/pytest/ruff/mypy absent)
+  runtime + WeasyPrint -> imports_ok weasyprint=70.0 pdf_bytes=6845 total_pkgs=73 forbidden_pkgs=0
+                          (rendered mixed 'বাংলাদেশ ব্যাংক' + monospace 'BRPD-14' PDF in memory)
+
+Frontend Container Verification:
+  id / contents        -> uid=10001(nextjs) gid=10001(nodejs) | /app: .next, node_modules, package.json, public, server.js
+  /app/.next/static    -> populated (build id + chunks + media)
+  /app/public          -> .gitkeep present
+  /app/.next/cache     -> cache_writable=ok
+
+Postgres Startup, Extensions & Cleanup (host port 5432 occupied by wslrelay/com.docker.backend; tested on POSTGRES_PORT=55432):
+  up -d --wait postgres -> Healthy (up_exit=0)
+  SELECT version()      -> PostgreSQL 17.12 (Debian 17.12-1.pgdg12+1)
+  pg_available_extensions (column `name`, not `extname`) -> citext 1.6 | pg_trgm 1.6 | vector 0.8.7 (avail_exit=0)
+  CREATE EXTENSION + pg_extension -> citext 1.6 | pg_trgm 1.6 | vector 0.8.7 (ext_exit=0)
+  down -v               -> down_v_exit=0; remaining provena volumes = (none); stray containers = (none)
+
+Env Template Parity & Hygiene:
+  §4.2 audit script     -> env_parity_ok spec_count=80 docker_count=84 cloud_count=80 (audit_exit=0; zero BOM, zero '$', zero openssl cmds)
+  root .env* files      -> ONLY .env.cloud.example and .env.docker.example
+  Test-Path .venv       -> False (strict backend/.venv isolation preserved)
+```
+*(Minor notes: `frontend` `npm ci` printed the same upstream `eslint@10` peer warnings inherited from `create-next-app@16.5.3` noted in `P01`, exiting `0`; the prompt's `pg_available_extensions` snippet referenced column `extname` instead of `name`, so the corrected `WHERE name IN (...)` query was executed and verified alongside `CREATE EXTENSION` + `pg_extension`.)*
+
+### Atomic Local Commits
+- **Commit 1:** `da774bf` — `chore(docker): add slim backend Dockerfile with Bengali fonts and single-worker uvicorn`
+- **Commit 2:** `cabce03` — `chore(docker): add standalone frontend Dockerfile`
+- **Commit 3:** `49260e7` — `chore(docker): add compose stack, redis profile, and 512m memtest override`
+- **Commit 4:** `4ea3c53` — `chore(env): add complete Docker and Cloud env example templates`
+- **Commit 5:** `progress.md` itself lands in Commit 5 with message `docs(progress): log P02 completion` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 03` (`P03`)
+1. **Contract Deliverables Only (`[FOUNDATION]`):** Author `contracts/sse-events.schema.json` (JSON Schema Draft 2020-12 covering all Chat & Ingestion SSE events in `implementation.md §4.3`), `docs/master-api-contract.md`, and the `contracts/openapi.snapshot.json` generation convention (actual snapshot frozen in `P19`). Do NOT write routes, models, or UI code.
+2. **Host Port `5432` Notice (for `P05`/`P30`):** Port `5432` on this host is currently bound by another Docker container (`wslrelay` / `com.docker.backend`). Do not kill it — set `POSTGRES_PORT=55432` (or `5433`) inside local untracked `.env.docker` (and matching host port in local `DATABASE_URL` when running Alembic from host) if `5432` remains occupied.
+3. **`alembic.ini` Auto-Copy (`P05`):** Once `P05` creates `backend/alembic.ini`, `backend/Dockerfile` (`COPY pyproject.toml alembic.ini* ./`) will include it automatically on rebuild; verify `alembic upgrade head` inside the container during `P05`/`P30`.
+4. **Healthcheck Activation (`P06`):** Uncomment the DB-free `/api/v1/health` healthcheck in `docker-compose.yml` once `backend/src/provena/main.py` and `api/v1/health.py` land in `P06`.
+5. **Cloud Parity Reminder (`P33`):** Select **Postgres 17** when creating the `provena` Neon project and confirm `pgvector` `extversion` matches `0.8.7`.
