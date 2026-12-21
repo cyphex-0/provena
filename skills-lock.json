@@ -1,0 +1,194 @@
+{
+  "skills": {
+    "audit-context-building": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "69aff40ecdbfcd0f03f231f9c68c9657512aa911752e68a83d2d912815cf47b6",
+      "skillPath": "plugins/audit-context-building/skills/audit-context-building/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "audit-prep-assistant": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "3a7dd12f1f6cf9dbb119fe8cc20fc60043b2c200f8046bac7d957f265f7f44ea",
+      "skillPath": "plugins/building-secure-contracts/skills/audit-prep-assistant/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "building-components": {
+      "commit": "0861fbcfe4f78c50eaafc202f5fb7661d641ddff",
+      "computedHash": "16fd7cdf98f3d4d85ccb987407d9963a054ea4f65c4ae45bd38fa6e567820f5e",
+      "skillPath": "skills/building-components/SKILL.md",
+      "source": "vercel/components.build",
+      "sourceType": "github"
+    },
+    "code-maturity-assessor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "70e3babb3aead1d6eb9901983c9f1b50cfc0e1f2ab32adfcb23698e32fc5e149",
+      "skillPath": "plugins/building-secure-contracts/skills/code-maturity-assessor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "codeql": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "3aa08ccca1566c1bfe34bf6b2259098ae40fa5d64dce7bb4f7267828ed080a36",
+      "skillPath": "plugins/static-analysis/skills/codeql/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "differential-review": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "fastapi": {
+      "commit": "2d6a88492474311028f2e5d98b7995a6b3b7f114",
+      "computedHash": "c7352a891661cb363b34efb64ff6d5156dec150f3959f52d6582f054e1502cec",
+      "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
+      "source": "fastapi/fastapi",
+      "sourceType": "github"
+    },
+    "fp-check": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "364313e5f7c4ae2c1116f5934bb9722ccfa45afc008a7824c24d8820f09f37c0",
+      "skillPath": "plugins/fp-check/skills/fp-check/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "1b3cc179d4f0f38c5e65e2d3032789bbbdec4486",
+      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "modern-python": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "6f78e1948cc291dfc71672a87f83a02de3cec01545ed289312ce432d129ec00b",
+      "skillPath": "plugins/modern-python/skills/modern-python/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "neon-postgres": {
+      "commit": "49da82f58bd3e9d5dd843129597d34393cb7a0c8",
+      "computedHash": "7dbf2e22596464dbb0a3a32b8b5f9a7d4eddce4dbfbc6f7c324994bb8816cc6c",
+      "skillPath": "skills/neon-postgres/SKILL.md",
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github"
+    },
+    "postgres-best-practices": {
+      "commit": "63c9c429b5363ab9328bf881b37012fa6ca833b1",
+      "computedHash": "e2c8365ab52b11d281681d53b085f35fc51267e98b9a2853e13e2262f67fc6b9",
+      "skillPath": "skills/postgres-best-practices/SKILL.md",
+      "source": "neondatabase/postgres-skills",
+      "sourceType": "github"
+    },
+    "prompt-engineering": {
+      "commit": "d5a799eb83ff6c28d92d8237db4b3d8d6108c51c",
+      "computedHash": "bc9627d029deb26be46b0a1347e140635c9222a78724715763f1ac62213cb674",
+      "skillPath": "skills/prompt-engineering/SKILL.md",
+      "source": "kzndotsh/skills",
+      "sourceType": "github"
+    },
+    "property-based-testing": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "1fadba845ba4a8f8916bb58f5b61dda6142780851ffb6a5a5ff82574b7798bfa",
+      "skillPath": "plugins/property-based-testing/skills/property-based-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "rag-skills": {
+      "commit": "d403637a7004f49a1471c8874ad1a24d37a92b54",
+      "computedHash": "42fc47bcd53a8cea770988ac79c171ca36bb9ad86e772fe745c8012c9fd5944c",
+      "skillPath": "SKILL.md",
+      "source": "Goodnight77/rag-skills",
+      "sourceType": "github"
+    },
+    "semgrep": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "6ce4dd995d671502bec8f33fa13d66ddf3d0e23e2d91a7d9c0531ae9ac547985",
+      "skillPath": "plugins/static-analysis/skills/semgrep/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "sharp-edges": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "fa36c2d4f9fa315eebcf03b4687dc760ff6b5805de69a3d2614a6b0fce695c6d",
+      "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "spec-to-code-compliance": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "73485ad724626ad99344c5ab6221c6fe20067827661c8d8e46137ee5d27f0f25",
+      "skillPath": "plugins/spec-to-code-compliance/skills/spec-to-code-compliance/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "supply-chain-risk-auditor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "8a15fe1e5cb75e02781bcf4d823a3ea32095c2e16c964c49182312f666aff866",
+      "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "systematic-debugging": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "computedHash": "14693affd1af7c3c480d49856f25f3315dd19c418d9ec554da4890f533825153",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "test-driven-development": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "computedHash": "2782702b2cf69ace085ed30d067b6f8bfd2d777ad51770fc5bdae9cb5c1b5c04",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "variant-analysis": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "3ec9c49ed7d71c732de360696f76a26252143077b293c063532de579c6a47e95",
+      "skillPath": "plugins/variant-analysis/skills/variant-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "verification-before-completion": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "computedHash": "09b0e3a4689c1c38a3b8fc6ef57a1d4165aa33c0013d546dbde9dd348941a319",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "vulnerability-triage-brocards": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "c7aec7fa5cf3431e388c5c4622fdcf4d12d61e0cd7360b71ca8652e82fa52d0a",
+      "skillPath": "plugins/vulnerability-triage-brocards/skills/vulnerability-triage-brocards/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
