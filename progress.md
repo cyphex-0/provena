@@ -3,7 +3,7 @@
 > **Single Source of Truth (Architecture):** [implementation.md](file:///g:/programming/provena/implementation.md)  
 > **Single Source of Truth (Product):** [provena_complete_product_requirements_document_prd.md](file:///g:/programming/provena/provena_complete_product_requirements_document_prd.md)  
 > **Sequential Execution Playbook:** [prompt.md](file:///g:/programming/provena/prompt.md)  
-> **Active Branch:** `main` (local-only; zero `git push`)
+> **Active Branch:** `main` (tracks `origin`: `https://github.com/cyphex-0/provena.git`; future phases remain strictly local atomic commit-only — never auto-push unless explicitly requested)
 
 ---
 
@@ -46,7 +46,7 @@
 ## Global Policies
 
 1. **Repo-Local Git Identity Only:** Set via `--local` (`user.name = "cyphex-0"`, `user.email = "contact.makhdum@gmail.com"`). **Never** modify `--global` Git config. Default branch is `main`.
-2. **Atomic Local Commits & Zero Push:** Stage explicit file paths only (never blind `git add -A`). Verify `git status` and ensure zero `.env`, secret, key, or `config.local` files are staged. **Strictly never run `git push`.**
+2. **Atomic Local Commits & Zero Auto-Push:** Stage explicit file paths only (never blind `git add -A`). Verify `git status` and ensure zero `.env`, secret, key, or `config.local` files are staged. Keep all future phases strictly **local atomic commit-only** — **never auto-push** unless the user explicitly asks. Remote `origin` is configured at `https://github.com/cyphex-0/provena.git` (initial push of `main` through `f23fbfb` performed on explicit user request on `2026-12-22`).
 3. **Strict Python Isolation (`backend/.venv` Only):** Install project packages **only** inside `g:\programming\provena\backend\.venv` starting in `P01`, pinned via `backend/.python-version` (`3.12`) and managed exclusively via `uv add` / `uv sync` / `uv run` run from `backend/`. **Never** create `.venv` in the repository root (`g:\programming\provena\`) and **never** install project packages into global/system Python.
 4. **Windows PowerShell 5.1 & Git Bash Rules:** Use PowerShell 5.1 syntax (`;`, check `$LASTEXITCODE`; never `&&`, `||`, `grep`, or `openssl`). Git Bash is available at `C:\Program Files\Git\bin\bash.exe` for scripts requiring POSIX shell syntax.
 5. **Quota-Safe Manual Browser Check Rule:** Do **NOT** launch interactive browser automation or screenshot tools during phases unless a prompt explicitly authorizes headless CLI verification (e.g., `P31`).
