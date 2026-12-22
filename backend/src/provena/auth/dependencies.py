@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
@@ -93,18 +94,39 @@ def verify_csrf_origin(request: Request, settings: Settings) -> None:
         raise ForbiddenError(msg)
 
 
+def _canonicalize_ip(raw_ip: str | None) -> str | None:
+    if raw_ip is None:
+        return None
+    cleaned = raw_ip.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return None
+    if isinstance(parsed, ipaddress.IPv6Address) and parsed.ipv4_mapped is not None:
+        return str(parsed.ipv4_mapped)
+    return str(parsed)
+
+
 def extract_client_ip(request: Request, trusted_proxy_count: int) -> str | None:
-    """Extract client IP safely honoring TRUSTED_PROXY_COUNT against X-Forwarded-For spoofing."""
-    fallback = request.client.host if request.client is not None else None
+    """Extract canonical client IP counting TRUSTED_PROXY_COUNT hops from the right of XFF."""
+    raw_fallback = request.client.host if request.client is not None else None
+    fallback = _canonicalize_ip(raw_fallback) or raw_fallback
     if trusted_proxy_count <= 0:
         return fallback
-    xff = request.headers.get("x-forwarded-for")
-    if not xff:
-        return fallback
-    hops = [part.strip() for part in xff.split(",") if part.strip()]
+    header_lines = (
+        request.headers.getlist("x-forwarded-for")
+        if hasattr(request.headers, "getlist")
+        else [request.headers.get("x-forwarded-for", "")]
+    )
+    hops: list[str] = []
+    for line in header_lines:
+        hops.extend(part.strip() for part in line.split(",") if part.strip())
     if len(hops) < trusted_proxy_count:
         return fallback
-    return hops[-trusted_proxy_count]
+    selected = _canonicalize_ip(hops[-trusted_proxy_count])
+    return selected if selected is not None else fallback
 
 
 def principal_owns_workspace(principal: Principal, workspace: Workspace) -> bool:
