@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import hashlib
 import os
 import re
@@ -33,7 +34,8 @@ MAX_HEADER_SNIFF_BYTES = 4096
 STREAM_CHUNK_SIZE = 65_536
 ACTIVE_DOCUMENT_EXCLUDED_STATUSES: tuple[str, ...] = ("failed", "cancelled")
 
-_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_HEADER_UNSAFE_ASCII_RE = re.compile(r'["\\;\r\n]')
 _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
 _MULTI_SPACE_RE = re.compile(r"\s+")
 _MAX_FILENAME_LEN = 200
@@ -58,6 +60,12 @@ _BINARY_SIGNATURES: tuple[bytes, ...] = (
     b"\x89PNG\r\n\x1a\n",
     b"\xff\xd8\xff",
     b"PK\x03\x04",
+    b"GIF8",
+    b"BM",
+    b"Rar!",
+    b"7z\xbc\xaf",
+    b"\x1f\x8b",
+    b"RIFF",
 )
 
 # pypdfium2 is strictly NOT thread-safe even across distinct documents.
@@ -107,6 +115,20 @@ def get_extension(filename: str) -> str:
     return f".{ext.lower()}"
 
 
+def validate_extension(filename: str) -> tuple[str, str]:
+    """Validate that ``filename`` uses an allow-listed extension.
+
+    Returns ``(doc_type, safe_content_type)``.
+    """
+    sanitized = sanitize_filename(filename)
+    ext = get_extension(sanitized)
+    spec = _EXTENSION_TO_TYPE.get(ext)
+    if spec is None:
+        msg = f"Unsupported file extension: '{ext or 'none'}'."
+        raise UnsupportedFileTypeError(msg)
+    return spec[0], spec[1]
+
+
 def build_safe_object_headers(filename: str, doc_type: str | None = None) -> dict[str, str]:
     """Return safe Content-Type and Content-Disposition headers to set at PUT time.
 
@@ -127,8 +149,10 @@ def build_safe_object_headers(filename: str, doc_type: str | None = None) -> dic
         _, content_type, inline = spec
 
     disposition_mode = "inline" if inline else "attachment"
-    ascii_safe = filename.encode("ascii", errors="ignore").decode("ascii").replace('"', "_")
-    if not ascii_safe.strip():
+    ascii_raw = filename.encode("ascii", errors="ignore").decode("ascii")
+    ascii_safe = _HEADER_UNSAFE_ASCII_RE.sub("_", ascii_raw).strip()
+    ascii_stem = ascii_safe.rpartition(".")[0] if "." in ascii_safe else ascii_safe
+    if not ascii_stem.strip(" ._"):
         ascii_safe = f"document{ext or ''}"
     utf8_encoded = quote(filename, safe="")
     content_disposition = (
@@ -140,19 +164,23 @@ def build_safe_object_headers(filename: str, doc_type: str | None = None) -> dic
     }
 
 
-def validate_extension_and_magic_bytes(filename: str, header_bytes: bytes) -> tuple[str, str]:  # noqa: C901, PLR0912
+def validate_extension_and_magic_bytes(  # noqa: C901, PLR0912
+    filename: str,
+    header_bytes: bytes,
+    *,
+    is_truncated: bool = False,
+) -> tuple[str, str]:
     """Validate allowed extension and header magic bytes.
+
+    When ``is_truncated`` is True (i.e. file exceeds ``MAX_HEADER_SNIFF_BYTES``),
+    text/markdown/CSV UTF-8 decoding uses an incremental decoder with ``final=False``
+    so multi-byte UTF-8 characters (e.g. Bengali) split at the sniff boundary are
+    never falsely rejected.
 
     Returns ``(doc_type, safe_content_type)``.
     """
-    sanitized = sanitize_filename(filename)
-    ext = get_extension(sanitized)
-    spec = _EXTENSION_TO_TYPE.get(ext)
-    if spec is None:
-        msg = f"Unsupported file extension: '{ext or 'none'}'."
-        raise UnsupportedFileTypeError(msg)
-
-    doc_type, content_type, _ = spec
+    doc_type, content_type = validate_extension(filename)
+    ext = get_extension(sanitize_filename(filename))
     if not header_bytes:
         msg = "Uploaded file is empty."
         raise UnsupportedFileTypeError(msg)
@@ -185,7 +213,8 @@ def validate_extension_and_magic_bytes(filename: str, header_bytes: bytes) -> tu
             msg = "Binary NUL bytes are not allowed in text/markdown/CSV uploads."
             raise UnsupportedFileTypeError(msg)
         try:
-            header_bytes.decode("utf-8-sig")
+            decoder = codecs.getincrementaldecoder("utf-8-sig")(errors="strict")
+            decoder.decode(header_bytes, final=not is_truncated)
         except UnicodeDecodeError as exc:
             msg = "Text/markdown/CSV uploads must be valid UTF-8."
             raise UnsupportedFileTypeError(msg) from exc
@@ -195,6 +224,9 @@ def validate_extension_and_magic_bytes(filename: str, header_bytes: bytes) -> tu
 
 def validate_size_limit(size_bytes: int, *, max_upload_size_mb: int) -> None:
     """Enforce streaming upload size cap in bytes."""
+    if size_bytes <= 0:
+        msg = "Uploaded file must not be empty."
+        raise UnsupportedFileTypeError(msg)
     max_bytes = max_upload_size_mb * 1024 * 1024
     if size_bytes > max_bytes:
         msg = f"File exceeds maximum allowed size of {max_upload_size_mb} MB."

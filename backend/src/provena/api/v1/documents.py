@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import re
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -26,11 +27,19 @@ from provena.core.errors import (
     DuplicateSkippedError,
     NotFoundError,
     ProvenaValidationError,
+    UnsupportedFileTypeError,
     VersionConflictError,
 )
-from provena.db.models.document import Document, DocumentRelation
+from provena.db.models.document import (
+    DOC_TYPES,
+    DOCUMENT_STATUSES,
+    Document,
+    DocumentPage,
+    DocumentRelation,
+)
 from provena.db.models.ops import BackgroundJob
 from provena.ingestion.validation import (
+    ACTIVE_DOCUMENT_EXCLUDED_STATUSES,
     MAX_HEADER_SNIFF_BYTES,
     STREAM_CHUNK_SIZE,
     build_safe_object_headers,
@@ -39,6 +48,7 @@ from provena.ingestion.validation import (
     sanitize_filename,
     stream_to_temp_file,
     validate_batch_count,
+    validate_extension,
     validate_extension_and_magic_bytes,
     validate_size_limit,
 )
@@ -46,20 +56,38 @@ from provena.storage.base import validate_storage_key
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
+    from pathlib import Path
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from provena.storage.base import ObjectStorage
+    from provena.storage.base import ObjectMetadata, ObjectStorage
 
 router = APIRouter(tags=["documents"])
 
 ResolutionMode = Literal["keep_separate", "supersede"]
-SortField = Literal["created_at", "filename", "document_date", "status"]
+SortKey = Literal[
+    "created_at",
+    "filename",
+    "document_date",
+    "status",
+    "page_count",
+    "created_at_asc",
+    "created_at_desc",
+    "filename_asc",
+    "filename_desc",
+    "document_date_asc",
+    "document_date_desc",
+    "status_asc",
+    "status_desc",
+    "page_count_asc",
+    "page_count_desc",
+]
 SortDir = Literal["asc", "desc"]
 BulkAction = Literal["add_tag", "delete_selected"]
 
 _MAX_TAG_LEN = 64
-_PRESIGN_PUT_EXPIRES_SECONDS = 900
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class DocumentItem(BaseModel):
@@ -80,6 +108,10 @@ class DocumentItem(BaseModel):
     version_label: str | None
     version_group_id: UUID | None
     supersedes_document_ids: list[UUID] = Field(default_factory=list)
+    has_low_ocr_pages: bool = False
+    ready_pages: int = 0
+    failed_pages: int = 0
+    pending_vision_pages: int = 0
     error_code: str | None = None
     error_message: str | None = None
     created_at: datetime
@@ -87,9 +119,9 @@ class DocumentItem(BaseModel):
 
 
 class DocumentFacets(BaseModel):
-    by_status: dict[str, int]
-    by_doc_type: dict[str, int]
-    by_tag: dict[str, int]
+    status: dict[str, int]
+    doc_type: dict[str, int]
+    tags: dict[str, int]
 
 
 class DocumentListResponse(BaseModel):
@@ -97,6 +129,7 @@ class DocumentListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+    has_more: bool
     facets: DocumentFacets
 
 
@@ -104,6 +137,7 @@ class PreflightFileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     filename: str = Field(min_length=1, max_length=255)
+    content_type: str | None = Field(default=None, max_length=128)
     size_bytes: int = Field(gt=0)
     content_sha256: str | None = Field(default=None, min_length=64, max_length=64)
 
@@ -117,12 +151,16 @@ class PreflightRequest(BaseModel):
 class PreflightFileResult(BaseModel):
     filename: str
     sanitized_filename: str
-    status: Literal["ok", "duplicate_skip", "version_conflict"]
+    status: Literal["ok", "duplicate_skip", "version_conflict", "rejected"]
     matched_document_id: UUID | None = None
     matched_filename: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
 
 
 class PreflightResponse(BaseModel):
+    max_upload_size_mb: int
+    max_files_per_batch: int
     results: list[PreflightFileResult]
 
 
@@ -130,7 +168,11 @@ class UploadUrlRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     filename: str = Field(min_length=1, max_length=255)
+    content_type: str | None = Field(default=None, max_length=128)
     size_bytes: int = Field(gt=0)
+    content_sha256: str | None = Field(default=None, min_length=64, max_length=64)
+    resolution: ResolutionMode | None = None
+    matched_document_id: UUID | None = None
 
 
 class UploadUrlResponse(BaseModel):
@@ -145,6 +187,8 @@ class CommitUploadRequest(BaseModel):
 
     storage_key: str = Field(min_length=1, max_length=512)
     filename: str = Field(min_length=1, max_length=255)
+    size_bytes: int | None = Field(default=None, gt=0)
+    content_sha256: str | None = Field(default=None, min_length=64, max_length=64)
     resolution: ResolutionMode | None = None
     matched_document_id: UUID | None = None
     tags: list[str] = Field(default_factory=list)
@@ -174,23 +218,34 @@ class BulkDocumentsRequest(BaseModel):
 
     action: BulkAction
     document_ids: list[UUID] = Field(min_length=1)
-    tag: str | None = Field(default=None, max_length=64)
+    tag: str | None = Field(default=None, max_length=_MAX_TAG_LEN)
 
 
 class BulkDocumentsResponse(BaseModel):
     action: BulkAction
     affected_count: int
+    document_ids: list[UUID]
 
 
 def _escape_ilike(raw: str) -> str:
     return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _normalize_sha256(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not _SHA256_HEX_RE.match(cleaned):
+        msg = "content_sha256 must be a 64-character hexadecimal SHA-256 digest."
+        raise ProvenaValidationError(msg)
+    return cleaned.lower()
+
+
 def _normalize_tags(raw_tags: list[str]) -> list[str]:
     cleaned: list[str] = []
     seen: set[str] = set()
     for tag in raw_tags:
-        t = tag.strip()
+        t = _CONTROL_CHAR_RE.sub("", tag).strip()
         if not t or len(t) > _MAX_TAG_LEN:
             continue
         lower = t.lower()
@@ -200,10 +255,21 @@ def _normalize_tags(raw_tags: list[str]) -> list[str]:
     return cleaned
 
 
+def _parse_sort(sort: SortKey, order: SortDir) -> tuple[str, SortDir]:
+    if sort.endswith("_asc"):
+        return sort[:-4], "asc"
+    if sort.endswith("_desc"):
+        return sort[:-5], "desc"
+    return sort, order
+
+
 def _to_document_item(
     doc: Document,
+    *,
     supersedes_ids: list[UUID] | None = None,
+    page_stats: tuple[bool, int, int, int] = (False, 0, 0, 0),
 ) -> DocumentItem:
+    has_low_ocr, ready_pages, failed_pages, pending_vision = page_stats
     return DocumentItem(
         id=doc.id,
         workspace_id=doc.workspace_id,
@@ -222,6 +288,10 @@ def _to_document_item(
         version_label=doc.version_label,
         version_group_id=doc.version_group_id,
         supersedes_document_ids=supersedes_ids or [],
+        has_low_ocr_pages=has_low_ocr,
+        ready_pages=ready_pages,
+        failed_pages=failed_pages,
+        pending_vision_pages=pending_vision,
         error_code=doc.error_code,
         error_message=doc.error_message,
         created_at=doc.created_at,
@@ -249,9 +319,9 @@ async def _iter_temp_file(path: Path) -> AsyncIterator[bytes]:
         await asyncio.to_thread(handle.close)
 
 
-async def _delete_document_storage(storage: ObjectStorage, doc: Document) -> None:
-    await storage.delete(doc.original_storage_key)
-    await storage.delete_prefix(f"workspaces/{doc.workspace_id}/documents/{doc.id}/")
+async def _safe_delete_object(storage: ObjectStorage, key: str) -> None:
+    with contextlib.suppress(Exception):
+        await storage.delete(key)
 
 
 async def _load_supersedes_map(
@@ -272,6 +342,75 @@ async def _load_supersedes_map(
     for src, tgt in rows:
         mapping.setdefault(src, []).append(tgt)
     return mapping
+
+
+async def _load_page_stats_map(
+    db: AsyncSession,
+    document_ids: list[UUID],
+) -> dict[UUID, tuple[bool, int, int, int]]:
+    if not document_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(
+                DocumentPage.document_id,
+                func.bool_or(DocumentPage.low_ocr_confidence),
+                func.count(DocumentPage.id).filter(DocumentPage.status == "ready"),
+                func.count(DocumentPage.id).filter(DocumentPage.status == "failed"),
+                func.count(DocumentPage.id).filter(DocumentPage.status == "pending_vision_limit"),
+            )
+            .where(DocumentPage.document_id.in_(document_ids))
+            .group_by(DocumentPage.document_id)
+        )
+    ).all()
+    return {
+        doc_id: (bool(low_ocr), int(ready or 0), int(failed or 0), int(pending or 0))
+        for doc_id, low_ocr, ready, failed, pending in rows
+    }
+
+
+async def _resolve_supersedes_target(
+    db: AsyncSession,
+    *,
+    workspace_id: UUID,
+    requested_target_id: UUID | None,
+    detected_target_id: UUID | None,
+) -> UUID:
+    target_id = requested_target_id or detected_target_id
+    if target_id is None:
+        msg = "matched_document_id is required when resolution='supersede'."
+        raise ProvenaValidationError(msg)
+    found = (
+        await db.execute(
+            select(Document.id).where(
+                Document.id == target_id,
+                Document.workspace_id == workspace_id,
+                Document.status.notin_(ACTIVE_DOCUMENT_EXCLUDED_STATUSES),
+            )
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        msg = "matched_document_id does not reference an active document in this workspace."
+        raise ProvenaValidationError(msg)
+    return found
+
+
+def _verify_stored_object_headers(meta: ObjectMetadata, expected_headers: dict[str, str]) -> None:
+    expected_ct = expected_headers["Content-Type"].strip().lower()
+    if meta.content_type is None or meta.content_type.strip().lower() != expected_ct:
+        msg = "Uploaded object Content-Type metadata does not match required safe header."
+        raise ProvenaValidationError(msg)
+
+    expected_mode = (
+        expected_headers["Content-Disposition"].split(";", maxsplit=1)[0].strip().lower()
+    )
+    if meta.content_disposition is None:
+        msg = "Uploaded object is missing required Content-Disposition metadata."
+        raise ProvenaValidationError(msg)
+    actual_mode = meta.content_disposition.split(";", maxsplit=1)[0].strip().lower()
+    if actual_mode != expected_mode:
+        msg = "Uploaded object Content-Disposition metadata does not match required safe policy."
+        raise ProvenaValidationError(msg)
 
 
 async def _create_document_and_job(  # noqa: PLR0913
@@ -346,12 +485,19 @@ async def list_documents(  # noqa: PLR0913, PLR0917
     status: Annotated[str | None, Query(max_length=40)] = None,
     doc_type: Annotated[str | None, Query(max_length=40)] = None,
     tag: Annotated[str | None, Query(max_length=64)] = None,
-    sort: SortField = "created_at",
+    sort: SortKey = "created_at_desc",
     order: SortDir = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> DocumentListResponse:
     await get_workspace_for_read(workspace_id, principal, db)
+
+    if status is not None and status not in DOCUMENT_STATUSES:
+        msg = f"Invalid status filter: '{status}'."
+        raise ProvenaValidationError(msg)
+    if doc_type is not None and doc_type not in DOC_TYPES:
+        msg = f"Invalid doc_type filter: '{doc_type}'."
+        raise ProvenaValidationError(msg)
 
     filters = [Document.workspace_id == workspace_id]
     if q and q.strip():
@@ -361,20 +507,22 @@ async def list_documents(  # noqa: PLR0913, PLR0917
         filters.append(Document.status == status)
     if doc_type:
         filters.append(Document.doc_type == doc_type)
-    if tag:
-        filters.append(Document.tags.contains([tag]))
+    if tag and tag.strip():
+        filters.append(Document.tags.contains([tag.strip()]))
 
     total = int(
         (await db.execute(select(func.count(Document.id)).where(*filters))).scalar_one() or 0
     )
 
+    sort_field, effective_order = _parse_sort(sort, order)
     sort_col = {
         "created_at": Document.created_at,
         "filename": Document.filename,
         "document_date": Document.document_date,
         "status": Document.status,
-    }[sort]
-    sort_expr = sort_col.asc() if order == "asc" else sort_col.desc()
+        "page_count": Document.page_count,
+    }[sort_field]
+    sort_expr = sort_col.asc() if effective_order == "asc" else sort_col.desc()
 
     rows = (
         (
@@ -389,9 +537,11 @@ async def list_documents(  # noqa: PLR0913, PLR0917
         .scalars()
         .all()
     )
-    supersedes_map = await _load_supersedes_map(db, [d.id for d in rows])
+    doc_ids = [d.id for d in rows]
+    supersedes_map = await _load_supersedes_map(db, doc_ids)
+    page_stats_map = await _load_page_stats_map(db, doc_ids)
 
-    # Workspace-wide facets for filter chips.
+    # Workspace-wide facets for filter chips (contract keys: status, doc_type, tags).
     all_ws_docs = (
         await db.execute(
             select(Document.status, Document.doc_type, Document.tags).where(
@@ -399,21 +549,29 @@ async def list_documents(  # noqa: PLR0913, PLR0917
             )
         )
     ).all()
-    by_status: dict[str, int] = {}
-    by_doc_type: dict[str, int] = {}
-    by_tag: dict[str, int] = {}
+    facet_status: dict[str, int] = {}
+    facet_doc_type: dict[str, int] = {}
+    facet_tags: dict[str, int] = {}
     for st, dt, tgs in all_ws_docs:
-        by_status[st] = by_status.get(st, 0) + 1
-        by_doc_type[dt] = by_doc_type.get(dt, 0) + 1
+        facet_status[st] = facet_status.get(st, 0) + 1
+        facet_doc_type[dt] = facet_doc_type.get(dt, 0) + 1
         for t in tgs or []:
-            by_tag[t] = by_tag.get(t, 0) + 1
+            facet_tags[t] = facet_tags.get(t, 0) + 1
 
     return DocumentListResponse(
-        items=[_to_document_item(d, supersedes_map.get(d.id, [])) for d in rows],
+        items=[
+            _to_document_item(
+                d,
+                supersedes_ids=supersedes_map.get(d.id, []),
+                page_stats=page_stats_map.get(d.id, (False, 0, 0, 0)),
+            )
+            for d in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
-        facets=DocumentFacets(by_status=by_status, by_doc_type=by_doc_type, by_tag=by_tag),
+        has_more=(page * page_size) < total,
+        facets=DocumentFacets(status=facet_status, doc_type=facet_doc_type, tags=facet_tags),
     )
 
 
@@ -432,13 +590,14 @@ async def preflight_documents(
     results: list[PreflightFileResult] = []
     for item in payload.files:
         sanitized = sanitize_filename(item.filename)
+        validate_extension(sanitized)
         validate_size_limit(item.size_bytes, max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB)
-        # Validate extension early using header-free safe header lookup check.
+        normalized_sha = _normalize_sha256(item.content_sha256)
         check = await check_duplicate_or_conflict(
             db,
             workspace_id=workspace_id,
             sanitized_filename=sanitized,
-            content_sha256=item.content_sha256,
+            content_sha256=normalized_sha,
         )
         results.append(
             PreflightFileResult(
@@ -449,7 +608,11 @@ async def preflight_documents(
                 matched_filename=check.matched_filename,
             )
         )
-    return PreflightResponse(results=results)
+    return PreflightResponse(
+        max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB,
+        max_files_per_batch=settings.MAX_FILES_PER_BATCH,
+        results=results,
+    )
 
 
 @router.post("/workspaces/{workspace_id}/documents/upload-url", response_model=UploadUrlResponse)
@@ -464,13 +627,47 @@ async def create_upload_url(  # noqa: PLR0913, PLR0917
 ) -> UploadUrlResponse:
     if settings.UPLOAD_STRATEGY != "presigned_s3":
         msg = "Presigned upload URLs are only available when UPLOAD_STRATEGY='presigned_s3'."
-        raise ProvenaValidationError(msg)
+        raise ProvenaValidationError(msg, details={"upload_strategy": settings.UPLOAD_STRATEGY})
 
     await get_workspace_for_mutation(workspace_id, principal, db)
     sanitized = sanitize_filename(payload.filename)
+    doc_type, _ = validate_extension(sanitized)
     validate_size_limit(payload.size_bytes, max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB)
+    normalized_sha = _normalize_sha256(payload.content_sha256)
 
-    safe_headers = build_safe_object_headers(sanitized)
+    if normalized_sha is not None:
+        dedup = await check_duplicate_or_conflict(
+            db,
+            workspace_id=workspace_id,
+            sanitized_filename=sanitized,
+            content_sha256=normalized_sha,
+        )
+        if dedup.status == "duplicate_skip":
+            raise DuplicateSkippedError(
+                details={
+                    "matched_document_id": (
+                        str(dedup.matched_document_id) if dedup.matched_document_id else None
+                    )
+                }
+            )
+        if dedup.status == "version_conflict" and payload.resolution is None:
+            raise VersionConflictError(
+                details={
+                    "matched_document_id": (
+                        str(dedup.matched_document_id) if dedup.matched_document_id else None
+                    ),
+                    "matched_filename": dedup.matched_filename,
+                }
+            )
+        if dedup.status == "version_conflict" and payload.resolution == "supersede":
+            await _resolve_supersedes_target(
+                db,
+                workspace_id=workspace_id,
+                requested_target_id=payload.matched_document_id,
+                detected_target_id=dedup.matched_document_id,
+            )
+
+    safe_headers = build_safe_object_headers(sanitized, doc_type)
     doc_id = uuid4()
     storage_key = f"workspaces/{workspace_id}/documents/{doc_id}/{sanitized}"
 
@@ -481,7 +678,7 @@ async def create_upload_url(  # noqa: PLR0913, PLR0917
         storage_key,
         content_type=safe_headers["Content-Type"],
         content_disposition=safe_headers["Content-Disposition"],
-        expires_in=_PRESIGN_PUT_EXPIRES_SECONDS,
+        expires_in=settings.PRESIGN_EXPIRES_SECONDS,
     )
     return UploadUrlResponse(
         upload_url=presigned.url,
@@ -494,7 +691,7 @@ async def create_upload_url(  # noqa: PLR0913, PLR0917
 @router.post(
     "/workspaces/{workspace_id}/documents/commit-upload",
     response_model=DocumentUploadResponse,
-    status_code=201,
+    status_code=202,
 )
 async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
     workspace_id: UUID,
@@ -508,7 +705,7 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
 ) -> DocumentUploadResponse:
     if settings.UPLOAD_STRATEGY != "presigned_s3":
         msg = "commit-upload is only available when UPLOAD_STRATEGY='presigned_s3'."
-        raise ProvenaValidationError(msg)
+        raise ProvenaValidationError(msg, details={"upload_strategy": settings.UPLOAD_STRATEGY})
 
     await get_workspace_for_mutation(workspace_id, principal, db)
 
@@ -535,6 +732,10 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
         await db.rollback()
 
     sanitized = sanitize_filename(payload.filename)
+    declared_doc_type, _ = validate_extension(sanitized)
+    expected_sha = _normalize_sha256(payload.content_sha256)
+    expected_headers = build_safe_object_headers(sanitized, declared_doc_type)
+
     meta = await storage.head(clean_key)
     if meta is None:
         msg = "Uploaded object not found in storage."
@@ -542,11 +743,27 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
 
     tmp_path: Path | None = None
     try:
+        if meta.size_bytes <= 0:
+            msg = "Uploaded object is empty."
+            raise UnsupportedFileTypeError(msg)  # noqa: TRY301
+        validate_size_limit(meta.size_bytes, max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB)
+        if payload.size_bytes is not None and meta.size_bytes != payload.size_bytes:
+            msg = "Uploaded object size does not match declared size_bytes."
+            raise ProvenaValidationError(msg)  # noqa: TRY301
+        _verify_stored_object_headers(meta, expected_headers)
+
         tmp_path, size_bytes, content_sha256, header_bytes = await stream_to_temp_file(
             storage.get_stream(clean_key, chunk_size=STREAM_CHUNK_SIZE),
             max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB,
         )
-        doc_type, safe_mime = validate_extension_and_magic_bytes(sanitized, header_bytes)
+        if expected_sha is not None and content_sha256 != expected_sha:
+            msg = "Uploaded object SHA-256 digest does not match declared content_sha256."
+            raise ProvenaValidationError(msg)  # noqa: TRY301
+
+        is_truncated = size_bytes > MAX_HEADER_SNIFF_BYTES
+        doc_type, safe_mime = validate_extension_and_magic_bytes(
+            sanitized, header_bytes, is_truncated=is_truncated
+        )
 
         page_count = 0
         if doc_type == "digital":
@@ -558,8 +775,18 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
             sanitized_filename=sanitized,
             content_sha256=content_sha256,
         )
+        supersedes_target_id: UUID | None = None
+        if dedup.status == "version_conflict" and payload.resolution == "supersede":
+            supersedes_target_id = await _resolve_supersedes_target(
+                db,
+                workspace_id=workspace_id,
+                requested_target_id=payload.matched_document_id,
+                detected_target_id=dedup.matched_document_id,
+            )
+        if db.in_transaction():
+            await db.rollback()
+
         if dedup.status == "duplicate_skip":
-            await storage.delete(clean_key)
             raise DuplicateSkippedError(  # noqa: TRY301
                 details={
                     "matched_document_id": (
@@ -567,20 +794,15 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
                     )
                 }
             )
-        supersedes_target_id: UUID | None = None
-        if dedup.status == "version_conflict":
-            if payload.resolution is None:
-                await storage.delete(clean_key)
-                raise VersionConflictError(  # noqa: TRY301
-                    details={
-                        "matched_document_id": (
-                            str(dedup.matched_document_id) if dedup.matched_document_id else None
-                        ),
-                        "matched_filename": dedup.matched_filename,
-                    }
-                )
-            if payload.resolution == "supersede":
-                supersedes_target_id = payload.matched_document_id or dedup.matched_document_id
+        if dedup.status == "version_conflict" and payload.resolution is None:
+            raise VersionConflictError(  # noqa: TRY301
+                details={
+                    "matched_document_id": (
+                        str(dedup.matched_document_id) if dedup.matched_document_id else None
+                    ),
+                    "matched_filename": dedup.matched_filename,
+                }
+            )
 
         doc_id = uuid4()
         doc, job = await _create_document_and_job(
@@ -598,17 +820,19 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
             tags=_normalize_tags(payload.tags),
             supersedes_target_id=supersedes_target_id,
         )
-    except (DuplicateSkippedError, VersionConflictError):
-        raise
-    except Exception:
-        await storage.delete(clean_key)
+    except BaseException:
+        if db.in_transaction():
+            await db.rollback()
+        await _safe_delete_object(storage, clean_key)
         raise
     finally:
         if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
+            await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
 
     return DocumentUploadResponse(
-        document=_to_document_item(doc, [supersedes_target_id] if supersedes_target_id else []),
+        document=_to_document_item(
+            doc, supersedes_ids=[supersedes_target_id] if supersedes_target_id else []
+        ),
         job_id=job.id,
     )
 
@@ -616,7 +840,7 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
 @router.post(
     "/workspaces/{workspace_id}/documents/upload",
     response_model=DocumentUploadResponse,
-    status_code=201,
+    status_code=202,
 )
 async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
     workspace_id: UUID,
@@ -633,7 +857,7 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
 ) -> DocumentUploadResponse:
     if settings.UPLOAD_STRATEGY != "direct_backend":
         msg = "Direct multipart upload is only available when UPLOAD_STRATEGY='direct_backend'."
-        raise ProvenaValidationError(msg)
+        raise ProvenaValidationError(msg, details={"upload_strategy": settings.UPLOAD_STRATEGY})
 
     await get_workspace_for_mutation(workspace_id, principal, db)
     if db.in_transaction():
@@ -641,6 +865,7 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
 
     raw_filename = file.filename or ""
     sanitized = sanitize_filename(raw_filename)
+    validate_extension(sanitized)
 
     tmp_path: Path | None = None
     stored_key: str | None = None
@@ -649,8 +874,11 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
             _iter_upload_file(file),
             max_upload_size_mb=settings.MAX_UPLOAD_SIZE_MB,
         )
+        is_truncated = size_bytes > MAX_HEADER_SNIFF_BYTES
         doc_type, safe_mime = validate_extension_and_magic_bytes(
-            sanitized, header_bytes[:MAX_HEADER_SNIFF_BYTES]
+            sanitized,
+            header_bytes[:MAX_HEADER_SNIFF_BYTES],
+            is_truncated=is_truncated,
         )
 
         page_count = 0
@@ -663,6 +891,18 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
             sanitized_filename=sanitized,
             content_sha256=content_sha256,
         )
+        supersedes_target_id: UUID | None = None
+        if dedup.status == "version_conflict" and resolution == "supersede":
+            supersedes_target_id = await _resolve_supersedes_target(
+                db,
+                workspace_id=workspace_id,
+                requested_target_id=matched_document_id,
+                detected_target_id=dedup.matched_document_id,
+            )
+        # Release the read transaction before streaming bytes into ObjectStorage.
+        if db.in_transaction():
+            await db.rollback()
+
         if dedup.status == "duplicate_skip":
             raise DuplicateSkippedError(  # noqa: TRY301
                 details={
@@ -671,19 +911,15 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
                     )
                 }
             )
-        supersedes_target_id: UUID | None = None
-        if dedup.status == "version_conflict":
-            if resolution is None:
-                raise VersionConflictError(  # noqa: TRY301
-                    details={
-                        "matched_document_id": (
-                            str(dedup.matched_document_id) if dedup.matched_document_id else None
-                        ),
-                        "matched_filename": dedup.matched_filename,
-                    }
-                )
-            if resolution == "supersede":
-                supersedes_target_id = matched_document_id or dedup.matched_document_id
+        if dedup.status == "version_conflict" and resolution is None:
+            raise VersionConflictError(  # noqa: TRY301
+                details={
+                    "matched_document_id": (
+                        str(dedup.matched_document_id) if dedup.matched_document_id else None
+                    ),
+                    "matched_filename": dedup.matched_filename,
+                }
+            )
 
         doc_id = uuid4()
         stored_key = f"workspaces/{workspace_id}/documents/{doc_id}/{sanitized}"
@@ -711,15 +947,20 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
             supersedes_target_id=supersedes_target_id,
         )
     except BaseException:
+        if db.in_transaction():
+            await db.rollback()
         if stored_key is not None:
-            await storage.delete(stored_key)
+            await _safe_delete_object(storage, stored_key)
         raise
     finally:
+        await file.close()
         if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
+            await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
 
     return DocumentUploadResponse(
-        document=_to_document_item(doc, [supersedes_target_id] if supersedes_target_id else []),
+        document=_to_document_item(
+            doc, supersedes_ids=[supersedes_target_id] if supersedes_target_id else []
+        ),
         job_id=job.id,
     )
 
@@ -802,7 +1043,12 @@ async def patch_document(  # noqa: C901
     await db.commit()
     await db.refresh(doc)
     supersedes_map = await _load_supersedes_map(db, [doc.id])
-    return _to_document_item(doc, supersedes_map.get(doc.id, []))
+    page_stats_map = await _load_page_stats_map(db, [doc.id])
+    return _to_document_item(
+        doc,
+        supersedes_ids=supersedes_map.get(doc.id, []),
+        page_stats=page_stats_map.get(doc.id, (False, 0, 0, 0)),
+    )
 
 
 @router.delete("/documents/{document_id}", response_model=DocumentDeleteResponse)
@@ -831,7 +1077,9 @@ async def delete_document(
     await storage.delete_prefix(f"workspaces/{ws_id}/documents/{target_id}/")
 
     async with db.begin():
-        await db.execute(delete(Document).where(Document.id == target_id))
+        await db.execute(
+            delete(Document).where(Document.id == target_id, Document.workspace_id == ws_id)
+        )
 
     return DocumentDeleteResponse(deleted=True, document_id=target_id)
 
@@ -846,13 +1094,14 @@ async def bulk_documents_action(
     _csrf: CsrfCheckDep,
 ) -> BulkDocumentsResponse:
     await get_workspace_for_mutation(workspace_id, principal, db)
+    unique_ids = list(dict.fromkeys(payload.document_ids))
 
     target_docs = list(
         (
             await db.execute(
                 select(Document).where(
                     Document.workspace_id == workspace_id,
-                    Document.id.in_(payload.document_ids),
+                    Document.id.in_(unique_ids),
                 )
             )
         )
@@ -861,7 +1110,7 @@ async def bulk_documents_action(
     )
 
     if payload.action == "add_tag":
-        cleaned_tag = (payload.tag or "").strip()
+        cleaned_tag = _CONTROL_CHAR_RE.sub("", payload.tag or "").strip()
         if not cleaned_tag:
             msg = "A non-empty tag is required for add_tag."
             raise ProvenaValidationError(msg)
@@ -870,8 +1119,13 @@ async def bulk_documents_action(
             if cleaned_tag.lower() not in existing_lower:
                 doc.tags = [*doc.tags, cleaned_tag]
                 doc.updated_at = datetime.now(UTC)
+        affected_ids = [doc.id for doc in target_docs]
         await db.commit()
-        return BulkDocumentsResponse(action="add_tag", affected_count=len(target_docs))
+        return BulkDocumentsResponse(
+            action="add_tag",
+            affected_count=len(affected_ids),
+            document_ids=affected_ids,
+        )
 
     # delete_selected: capture keys before rollback, delete storage first, then cascade DB rows.
     delete_targets = [(doc.id, doc.original_storage_key, doc.workspace_id) for doc in target_docs]
@@ -890,4 +1144,8 @@ async def bulk_documents_action(
                     Document.id.in_(target_ids),
                 )
             )
-    return BulkDocumentsResponse(action="delete_selected", affected_count=len(target_ids))
+    return BulkDocumentsResponse(
+        action="delete_selected",
+        affected_count=len(target_ids),
+        document_ids=target_ids,
+    )

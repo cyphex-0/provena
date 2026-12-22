@@ -223,9 +223,19 @@ async def delete_workspace(
     return WorkspaceDeleteResponse(deleted=True, workspace_id=target_id)
 
 
+class SampleDocumentItem(BaseModel):
+    id: UUID
+    filename: str
+    doc_type: str
+    page_count: int
+    status: str
+
+
 class LoadSampleResponse(BaseModel):
     workspace_id: UUID
     cloned_documents: int
+    cloned_document_count: int
+    documents: list[SampleDocumentItem]
     skipped_documents: int
     cloned_pages: int
     cloned_assets: int
@@ -252,6 +262,17 @@ async def load_sample_documents(
     return LoadSampleResponse(
         workspace_id=result.workspace_id,
         cloned_documents=result.cloned_documents,
+        cloned_document_count=result.cloned_document_count,
+        documents=[
+            SampleDocumentItem(
+                id=d.id,
+                filename=d.filename,
+                doc_type=d.doc_type,
+                page_count=d.page_count,
+                status=d.status,
+            )
+            for d in result.documents
+        ],
         skipped_documents=result.skipped_documents,
         cloned_pages=result.cloned_pages,
         cloned_assets=result.cloned_assets,
