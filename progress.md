@@ -83,7 +83,7 @@
 | `Prompt 02` | `P02` | `[FOUNDATION]` | Dual-Environment Docker Compose, `docker-compose.memtest.yml` & Env Configuration Templates | `DONE` | `da774bf`, `cabce03`, `49260e7`, `4ea3c53` (+ Commit 5 `progress.md`) |
 | `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `DONE` | `c839372`, `081bf53` (+ Commit 3 `progress.md`) |
 | `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `DONE` | `42d3db2`, `de91365`, `72f9cd4`, `2aa2d1d`, `54790b3` (+ Commit 6 `progress.md`) |
-| `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `PENDING` | — |
+| `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `DONE` | `48044ba`, `197794a`, `2eae56d`, `5d97348` (+ Commit 5 `progress.md`) |
 | `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `PENDING` | — |
 | `Prompt 07` | `P07` | `[BACKEND]` | BYOK Envelope Encryption, AAD `rebind_credential_owner`, Provider Settings API & Test Connection | `PENDING` | — |
 | `Prompt 08` | `P08` | `[BACKEND]` | Unified Multi-Provider `ModelRouter`, Token-Budget Gating & Cooldown Circuit Breaker | `PENDING` | — |
@@ -542,3 +542,107 @@ Final Green Verification (post-fix; Hypothesis caught U+2126 OHM SIGN NFC -> U+0
 3. **Neon `-pooler` & Schema Invariants:** Strip `sslmode` and `channel_binding` in `db/dsn.py` (passing `ssl.SSLContext` when `DB_SSL_MODE=require`); configure `NullPool` + `statement_cache_size=0` + `prepared_statement_cache_size=0` + UUID `prepared_statement_name_func` when `DB_POOL_MODE=pgbouncer`; run `alembic/env.py` strictly against `DATABASE_URL_DIRECT`. On `chunk_embeddings`, omit `created_at` (preserves 5 tuples/page for `768`-dim), enforce composite FK `(embedding_profile_id, embedding_dim) -> embedding_profiles(id, dimensions)`, `CHECK (vector_dims(embedding) = embedding_dim)`, and partial expression HNSW indexes for `SUPPORTED_INDEXED_EMBEDDING_DIMS`.
 4. **`alembic.ini` Auto-Copy:** Once `P05` creates `backend/alembic.ini`, `backend/Dockerfile` (`COPY pyproject.toml alembic.ini* ./`) will include it automatically on rebuild.
 5. **Strict Python Isolation:** Continue running all `uv`, `pytest`, `ruff`, `mypy`, and `alembic` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; keep root `.venv` absent).
+
+---
+
+## Prompt 05 — P05 Dual-URL DB Engine & 26-Table Alembic Schema
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[BACKEND]`
+- **Summary:** Implemented the complete Neon-safe async SQLAlchemy 2.1 database layer under `backend/src/provena/db/`, all **26** ORM tables from `implementation.md §4.1` across 7 domain modules, direct-URL `NullPool` Alembic configuration (`alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`), and the reversible initial schema revision (`0001_initial_schema`). Verified `upgrade head` → `downgrade base` → `upgrade head`, `alembic check`, 5-tuples/8 KB page packing at `768` dims, partial expression HNSW index selection across `{768, 1024, 1536}` via `EXPLAIN`, filtered `JOIN document_chunks` KNN queries, top-level transaction-local `SET LOCAL` scoping, `168/168` pytest tests, `ruff check`/`format`, and `mypy --strict`. Zero `ObjectStorage`, auth routes, FastAPI `main.py`, ingestion, retrieval pipelines, `frontend/` files, or real `.env*` files were created.
+
+### Exact Files Created / Modified
+- **Engine, Sanitizer & Base (`48044ba`):**
+  - `backend/src/provena/db/__init__.py` (0-byte package marker)
+  - `backend/src/provena/db/base.py` (deterministic `NAMING_CONVENTION`, `Base`, `sql_in_check`, `hnsw_index_name`, `build_partial_hnsw_index_ddl`)
+  - `backend/src/provena/db/dsn.py` (`SanitizedDSN` with password-hiding `__repr__`, `sanitize_dsn` normalizing `postgres://`/`postgresql://` to `postgresql+asyncpg://`, stripping `sslmode` & `channel_binding` case-insensitively, attaching `ssl.create_default_context()` when `DB_SSL_MODE=require`; `get_database_url_direct_from_env`, `get_db_ssl_mode_from_env`, `get_indexed_embedding_dims_from_env`)
+  - `backend/src/provena/db/session.py` (`build_engine_kwargs`, `create_db_engine`, `create_db_engine_from_settings`, `create_session_factory` — `NullPool` + `statement_cache_size=0` + `prepared_statement_cache_size=0` + UUID `prepared_statement_name_func` under `pgbouncer`, `AsyncAdaptedQueuePool` + `pool_pre_ping=True` under `direct`; `run_with_iterative_scan` executing `SET LOCAL hnsw.iterative_scan = 'relaxed_order'` & `SET LOCAL hnsw.max_scan_tuples = <N>`; single shared `build_chunk_embedding_knn_sql` / `query_chunk_embeddings` helper requiring validated literal integer `WHERE ce.embedding_dim = D`, optional filtered `JOIN document_chunks`, bare cosine `ORDER BY`, and `LIMIT :limit`)
+- **26-Table ORM Models & Ruff Config (`197794a`):**
+  - `backend/pyproject.toml` (added `alembic/env.py = ["INP001"]` and `src/provena/db/models/*.py = ["TC003"]` because SQLAlchemy 2.x evaluates `Mapped[...]` annotations at runtime)
+  - `backend/src/provena/db/models/__init__.py` (exports `Base` and all 26 model classes)
+  - `backend/src/provena/db/models/identity.py` (`users`, `user_sessions`)
+  - `backend/src/provena/db/models/workspace.py` (`workspaces`, `embedding_profiles`)
+  - `backend/src/provena/db/models/document.py` (`documents`, `document_relations`, `document_pages`, `document_assets`, `document_chunks`, `chunk_embeddings`)
+  - `backend/src/provena/db/models/chat.py` (`conversations`, `messages`, `message_citations`, `trace_steps`)
+  - `backend/src/provena/db/models/provider.py` (`provider_credentials`, `routing_configs`, `fallback_priorities`, `provider_cooldowns`, `provider_usage_events`)
+  - `backend/src/provena/db/models/eval.py` (`eval_datasets`, `eval_cases`, `eval_runs`, `eval_results`)
+  - `backend/src/provena/db/models/ops.py` (`background_jobs`, `quota_usage_daily`, `demo_response_cache`)
+- **Alembic Setup & Initial Migration (`2eae56d`):**
+  - `backend/alembic.ini` (`script_location = %(here)s/alembic`, `prepend_sys_path = %(here)s/src`, blank `sqlalchemy.url`)
+  - `backend/alembic/script.py.mako`
+  - `backend/alembic/env.py` (strictly reads `DATABASE_URL_DIRECT` via `db/dsn.py` with `NullPool`; zero fallback to `DATABASE_URL`)
+  - `backend/alembic/versions/0001_initial_schema.py` (self-contained DDL snapshot enabling `vector`, `pg_trgm`, `citext`, creating all 26 tables, constraints, generated `'simple'` `tsvector`, GIN / `pg_trgm` / partial unique indexes, dynamic partial HNSW indexes from `SUPPORTED_INDEXED_EMBEDDING_DIMS`, and clean reverse-order `downgrade()` leaving extensions intact)
+- **TDD Unit & Integration Tests (`5d97348`):**
+  - `backend/tests/unit/test_db_dsn.py`, `backend/tests/unit/test_db_session.py`
+  - `backend/tests/integration/__init__.py`, `backend/tests/integration/conftest.py`, `backend/tests/integration/test_schema_and_vector_indexes.py`
+- **Progress Log (Commit 5):**
+  - `progress.md` (updated `Prompt 05` tracker row + appended this section)
+
+### Schema, Packing, Extensions & `EXPLAIN` Evidence
+- **Alembic Head Revision ID:** `0001_initial_schema` (`down_revision = None`)
+- **Confirmed Tables (`26` total in `public`, excluding `alembic_version`):** `users`, `user_sessions`, `workspaces`, `embedding_profiles`, `documents`, `document_relations`, `document_pages`, `document_assets`, `document_chunks`, `chunk_embeddings`, `conversations`, `messages`, `message_citations`, `trace_steps`, `provider_credentials`, `routing_configs`, `fallback_priorities`, `provider_cooldowns`, `provider_usage_events`, `eval_datasets`, `eval_cases`, `eval_runs`, `eval_results`, `background_jobs`, `quota_usage_daily`, `demo_response_cache`.
+- **Confirmed Extensions (`pgvector/pgvector:0.8.7-pg17`):** `citext 1.6`, `pg_trgm 1.6`, `vector 0.8.7`.
+- **Approved Schema Refinements Applied:**
+  1. Partial unique index `uq_documents_active_workspace_sha256` on `documents (workspace_id, content_sha256) WHERE status NOT IN ('failed', 'cancelled')` so failed/cancelled uploads never block re-upload.
+  2. `run_with_iterative_scan` non-leak test executes two top-level transactions on a single `pool_mode="direct"` (`pool_size=1, max_overflow=0`) backend connection so `vector.so` stays loaded and proves `SET LOCAL` reverts on commit (same `pg_backend_pid()`).
+  3. `workspaces.embedding_profile_id` kept **nullable** (`UUID NULL REFERENCES embedding_profiles(id) ON DELETE RESTRICT`) so `P06` workspace creation stays decoupled from seeded profiles; filtered `JOIN document_chunks` path (`document_ids`, `tags`, `document_year`) covered by live integration test.
+  4. Portable `TEXT + CHECK` enum guards aligned 1:1 with `contracts/sse-events.schema.json` and `implementation.md §4.1`; `num_nonnulls(owner_user_id, owner_session_id) = 1` XOR checks + dual partial unique indexes for nullable owner columns (`provider_credentials`, `routing_configs`, `fallback_priorities`).
+- **`chunk_embeddings` Narrow Packing Verified Live:** Exact 5 columns in optimal alignment order `(chunk_id, embedding_profile_id, workspace_id, embedding_dim, embedding)` — **no `created_at` column**, untyped `halfvec`, composite FK `(embedding_profile_id, embedding_dim) -> embedding_profiles(id, dimensions)`, `CHECK (vector_dims(embedding) = embedding_dim)`, `CHECK (embedding_dim > 0 AND embedding_dim <= 4000)`. Measured `pg_column_size(ce.*) = 1620` bytes (`1624` MAXALIGN + `4` lineptr = `1628 B/row`; `5 × 1628 = 8140 ≤ 8168`), empirically packing **5 tuples on one 8 KB page** (`(2,1)..(2,5)`).
+- **Partial Expression HNSW Indexes (`SUPPORTED_INDEXED_EMBEDDING_DIMS=[768,1024,1536]`):**
+  - `EXPLAIN` verified against the exact SQL emitted by `build_chunk_embedding_knn_sql(...)`.
+  - **Test-TX Planner Scoping Note:** `SET LOCAL enable_seqscan = off` **and** `SET LOCAL enable_sort = off` were scoped **strictly inside the `EXPLAIN` test transaction** (production never disables `seqscan` or `sort`) because on empty/60-row tables PostgreSQL estimates `ix_chunk_embeddings_workspace_profile_dim` (btree) + `Sort` cheaper than HNSW (`Startup Cost 4.01, Total Cost 8.03`).
+  - `EXPLAIN_768: Index Scan ix_chunk_embeddings_hnsw_768 startup= 4.01 total= 8.03`
+  - `EXPLAIN_1024: Index Scan ix_chunk_embeddings_hnsw_1024 startup= 4.01 total= 8.03`
+  - `EXPLAIN_1536: Index Scan ix_chunk_embeddings_hnsw_1536 startup= 4.01 total= 8.03`
+- **`alembic check` Note:** Returned `No new upgrade operations detected. exit=0` (with 3 expected upstream Alembic info/warning lines noting operator-clause expression indexes `ix_chunk_embeddings_hnsw_{768,1024,1536}` cannot be compared structurally and are skipped).
+
+### Verification Commands & Pass Outputs (Captured Live Inside `backend/.venv`)
+```text
+Isolated Test Postgres: pgvector/pgvector:0.8.7-pg17 on 127.0.0.1:55432 (left bizpilot-* untouched)
+
+TDD Red Phase (pre-implementation):
+  uv run pytest tests/unit/test_db_dsn.py tests/unit/test_db_session.py tests/integration/test_schema_and_vector_indexes.py -v
+    -> ModuleNotFoundError: No module named 'provena.db' (exit=1)
+
+Alembic Round-Trip & Drift Check:
+  uv run alembic upgrade head    -> Running upgrade  -> 0001_initial_schema (exit=0)
+  uv run alembic downgrade base  -> Running downgrade 0001_initial_schema -> (exit=0)
+  uv run alembic upgrade head    -> Running upgrade  -> 0001_initial_schema (exit=0)
+  uv run alembic current         -> 0001_initial_schema (head) (exit=0)
+  uv run alembic check           -> No new upgrade operations detected. (exit=0)
+
+Final Green Verification:
+  uv run pytest tests/unit tests/integration -v -> 168 passed in 3.33s (pytest_exit=0)
+  uv run ruff check src tests alembic           -> All checks passed! (ruff_check_exit=0)
+  uv run ruff format --check src tests alembic  -> 36 files already formatted (ruff_format_exit=0)
+  uv run mypy src/provena                       -> Success: no issues found in 20 source files (mypy_exit=0)
+
+Extensions & Table Count Summary:
+  EXTS: [('citext', '1.6'), ('pg_trgm', '1.6'), ('vector', '0.8.7')]
+  TABLE_COUNT: 26
+
+Teardown & Hygiene:
+  docker compose --env-file .env.docker.example down -v -> down_v_exit=0 (zero provena containers/volumes remain)
+  root_venv_exists=False
+  root .env* files -> ONLY .env.cloud.example and .env.docker.example
+  hygiene_bad=[] checked=22 (UTF-8 no BOM, LF-only)
+```
+*(Initial integration test run caught 3 real test-harness nuances and fixed them cleanly: un-vacuumed dead tuples on page 0 from prior rolled-back TX, `NullPool` backend switch before `SHOW hnsw.iterative_scan`, and `btree+Sort` costing lower than HNSW on 0/60-row tables; plus `mypy` unreachable checks on `Literal` parameters and Ruff `TC003` on SQLAlchemy runtime `Mapped[...]` annotations. Pre-existing `pytest-asyncio` `PytestDeprecationWarning` from `P01` remains unchanged. Zero browser automation invoked; zero `git push` executed; `frontend/` untouched.)*
+
+### Atomic Local Commits
+- **Commit 1:** `48044ba` — `feat(db): add Neon-safe DSN sanitizer, dual-mode async engine, and shared halfvec helper`
+- **Commit 2:** `197794a` — `feat(db): add full 26-table SQLAlchemy ORM schema across 7 domains`
+- **Commit 3:** `2eae56d` — `feat(alembic): configure direct-URL async Alembic and initial 26-table migration`
+- **Commit 4:** `5d97348` — `test(db): add P05 unit and Postgres/pgvector integration tests`
+- **Commit 5:** `progress.md` itself lands in Commit 5 with message `docs(progress): log P05 completion` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 06` (`P06`)
+1. **Mandatory `rebind_credential_owner` Hook in `auth/service.py`:** Include a **`rebind_credential_owner` no-op hook** in `auth/service.py` invoked during anonymous-session → registered-user migration/merge so **`P07`** can cleanly plug in BYOK AES-256-GCM AAD re-encryption (`session:<sid>` → `user:<uid>`) without refactoring auth migration flows!
+2. **Nullable `workspaces.embedding_profile_id`:** `workspaces.embedding_profile_id` is intentionally nullable so `P06` workspace CRUD/creation works cleanly before `P09` seeds `embedding_profiles`.
+3. **Storage & Security Guardrails:**
+   - `storage/local.py`: strict `resolve().is_relative_to(root)` traversal defense, atomic temp-file rename, all blocking filesystem IO wrapped in `asyncio.to_thread`.
+   - `storage/s3.py`: `boto3` wrapped in `asyncio.to_thread`, `addressing_style='path'` when `S3_ADDRESSING_STYLE=path`, safe `Content-Type` / `Content-Disposition` set at `PUT` time (never rely on `response-*` query overrides on GET).
+   - `core/security.py` (password/token/URL-signing half): `argon2-cffi` behind `async with argon2_semaphore: await asyncio.to_thread(...)` (`Semaphore(1)`) using env-tunable `ARGON2_*` params; opaque SHA-256 hashed `user_sessions.session_token_hash`; `ASSET_URL_SIGNING_KEY` HMAC-SHA256 signing `"{resource_type}:{resource_id}:{exp}"` verified via `hmac.compare_digest`.
+4. **Dual-Mode Auth, CSRF & Healthcheck:** Support both `AUTH_TRANSPORT=cookie` (`HttpOnly; SameSite=Lax; Secure` + Origin CSRF check on mutations) and `AUTH_TRANSPORT=bearer` (`Authorization: Bearer`). Keep `/api/v1/health` **strictly DB-free** and uncomment the `backend.healthcheck` block in `docker-compose.yml` once `main.py` and `api/v1/health.py` land. Make `/api/v1/ready` verify DB ping, `vector` `extversion`, storage probe, and `SUPPORTED_INDEXED_EMBEDDING_DIMS` partial HNSW indexes (`ix_chunk_embeddings_hnsw_{dim}`) on `chunk_embeddings`.
+5. **Local Docker Port Reminder:** Use `POSTGRES_PORT=55432` when spinning up Provena's test `postgres` if host `5432` is bound by another container. Keep all `uv`/`alembic`/`pytest`/`ruff`/`mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; zero root `.venv`).
