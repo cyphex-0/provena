@@ -81,7 +81,7 @@
 | `Prompt 00` | `PRE-PHASE` | `[PRE-PHASE]` | Git Init (`--local`), Global `uv` + Python 3.12, Toolchain Verification & `progress.md` Bootstrap | `DONE` | `adf330e` (baseline); Commit 2 lands `progress.md` |
 | `Prompt 01` | `P01` | `[FOUNDATION]` | Monorepo Scaffolding, Tooling & Quality Gates | `DONE` | `dfc9ba3`, `cacfee8`, `549faa2` (+ Commit 4 `progress.md`) |
 | `Prompt 02` | `P02` | `[FOUNDATION]` | Dual-Environment Docker Compose, `docker-compose.memtest.yml` & Env Configuration Templates | `DONE` | `da774bf`, `cabce03`, `49260e7`, `4ea3c53` (+ Commit 5 `progress.md`) |
-| `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `PENDING` | — |
+| `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `DONE` | `c839372`, `081bf53` (+ Commit 3 `progress.md`) |
 | `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `PENDING` | — |
 | `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `PENDING` | — |
 | `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `PENDING` | — |
@@ -405,3 +405,56 @@ Env Template Parity & Hygiene:
 3. **`alembic.ini` Auto-Copy (`P05`):** Once `P05` creates `backend/alembic.ini`, `backend/Dockerfile` (`COPY pyproject.toml alembic.ini* ./`) will include it automatically on rebuild; verify `alembic upgrade head` inside the container during `P05`/`P30`.
 4. **Healthcheck Activation (`P06`):** Uncomment the DB-free `/api/v1/health` healthcheck in `docker-compose.yml` once `backend/src/provena/main.py` and `api/v1/health.py` land in `P06`.
 5. **Cloud Parity Reminder (`P33`):** Select **Postgres 17** when creating the `provena` Neon project and confirm `pgvector` `extversion` matches `0.8.7`.
+
+---
+
+## Prompt 03 — P03 Master API Contract & SSE Schemas
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[FOUNDATION]`
+- **Summary:** Froze the shared REST and SSE contract boundary (`contracts/sse-events.schema.json`, `contracts/openapi.snapshot.json`, `docs/master-api-contract.md`) so Track 1 (`backend/`, `P04`–`P19`) and Track 2 (`frontend/`, `P20`–`P29`) proceed strictly independently with zero contract drift. Verified Draft 2020-12 compliance, 11/11 SSE event schemas (positive + negative checks), 24/24 error codes verbatim, 66/66 REST endpoints, and complete PRD traceability (6 screens, 8 flows, 8 error/edge-case rows). Zero FastAPI routes, ORM models, Python scripts, TypeScript clients, or UI edits were created.
+
+### Exact Files Created / Modified
+- **Contracts (`c839372`):**
+  - `contracts/sse-events.schema.json` (JSON Schema Draft 2020-12; `oneOf` covering 8 Chat Query SSE events: `meta`, `status`, `trace_step`, `token`, `citation`, `failover_toast`, `done`, `error` + 3 Ingestion Progress SSE events: `doc_status`, `page_progress`, `heartbeat`; `additionalProperties: false` on every envelope and payload; shared `$defs` enums aligned 1:1 to `implementation.md §4.1` and `§4.3`, including all 24 verbatim `error_code` values and `failover_reason_code`)
+  - `contracts/openapi.snapshot.json` (valid minimal OpenAPI `3.1.0` placeholder marked `version: "0.0.0-placeholder"` and `"x-provena-snapshot-status": "placeholder"`; deterministically overwritten by `backend/scripts/export_openapi.py` in `P19` and consumed by `openapi-typescript` in `P21`)
+- **Master Contract Specification (`081bf53`):**
+  - `docs/master-api-contract.md` (base wire conventions, `openapi.snapshot.json` regeneration workflow, 6 auth scopes, dual `cookie` vs `bearer` transport & CSRF rules, pagination envelope, `ErrorEnvelope` + all 24 verbatim machine error codes, dual `direct_backend` vs `presigned_s3` upload protocol with SigV4-signed `Content-Type`/`Content-Disposition` PUT headers, JSON URL-minting with zero `302` redirects + inlined `assets[]`/`page_render` + `local` HMAC payload contract + `provena-asset:<asset_id>` `rehype-sanitize` rules, all 66 REST endpoints across 9 domains, `fetch` + `ReadableStream` SSE rules, PRD traceability tables for Screens 1–6 / Flows 1–8 / Edge Cases 1–8 + Version Conflict + `pending_vision_limit`, and §7 non-goals & guardrails)
+- **Progress Log (Commit 3):**
+  - `progress.md` (updated `Prompt 03` tracker row + appended this section)
+
+### Frozen Wire-Level Decisions & Refinements Applied
+1. **Wakeup Auth Header (`POST /api/v1/internal/wakeup`):** `X-Internal-Wakeup-Token` checked via `hmac.compare_digest` against `INTERNAL_WAKEUP_TOKEN` (`503` when env var unset, `403 FORBIDDEN` when header missing/invalid) — avoids colliding with session `Authorization: Bearer` semantics.
+2. **`PROVIDER_AUTH_FAILED` ≠ `401`:** Mapped to HTTP **`502`** (never `401`) so frontend `client.ts` never misinterprets a bad BYOK key as an expired Provena user session and wipes `localStorage`. `POST /api/v1/providers/{provider_id}/test` returns `200 { ok: false, latency_ms, error_code, error_message }` for live probe failures.
+3. **Zero-Extra-Dependency Format Patterns (`sse-events.schema.json`):** Added explicit RFC 3339 / ISO-8601 UTC `pattern` on `utc_datetime` (`heartbeat.ts`) and canonical UUID `pattern` on `uuid` alongside `format` keywords, so Python `jsonschema` strictly rejects invalid timestamps/UUIDs without requiring optional `rfc3339-validator` extras.
+4. **Pre-Triage Safety (`page_progress.extraction_mode`):** Nullable (`digital` | `vision` | `skipped_blank` | `text_direct` | `null`) so early `queued` / pre-triage `failed` page progress events never violate the schema.
+5. **Aligned Enums & Pagination:** `failover_toast.reason_code` locked to 10 canonical lowercase snake_case codes (`rate_limited`, `quota_exhausted`, `timeout`, `provider_5xx`, `connection_error`, `provider_auth_failed`, `invalid_response`, `token_budget_exceeded`, `cooldown_skip`, `model_unavailable`); `trace_step.status` locked to `["running", "ok", "skipped", "warning", "error"]`; `trace_step.summary` as a structured object (supporting `sub_queries[]`, `note`, `rewrite_query`, `input`, `output`); `done.provider_id`/`model_id`/`estimated_cost_usd` nullable; list pagination envelope `{ items, total, page, page_size, has_more }` (`page=1`, `page_size=20`, max `100`); preflight returns `200` (`duplicate_skip`/`version_conflict`) while upload/commit-upload returns `409` (`DUPLICATE_SKIPPED`/`VERSION_CONFLICT`).
+
+### Verification Commands & Pass Outputs (Captured Live Inside `backend/.venv`)
+```text
+uv run python -c "... Draft202012Validator.check_schema(s) ..."
+  -> SSE schema valid Draft 2020-12
+
+Inline validation + spec-compliance sweep (uv run python -):
+  -> hygiene_ok=3/3 (UTF-8 no BOM, LF-only)
+  -> openapi_placeholder_ok=3.1.0
+  -> sse_events_verified=11/11 (valid + missing-field fail + extra-prop fail + utc pattern + nullable extraction_mode + enum/uuid checks)
+  -> error_codes_verified=24/24 (verbatim in schema + contract)
+  -> rest_routes_verified=66/66 (including all 8 spotlight routes: /internal/wakeup, /original-url, /assets/{asset_id}/url, /original, /assets/{asset_id}, /continue-vision, /retry-failed-pages, /load-sample)
+  -> prd_traceability_verified=screens:6/6 flows:8/8 edge_cases:8/8
+  -> root_venv_exists=False
+```
+*(No browser automation or screenshot tools invoked; zero `git push` executed; protected baseline files and `backend/src/*`, `backend/config/*`, `frontend/*` untouched.)*
+
+### Atomic Local Commits
+- **Commit 1:** `c839372` — `chore(contracts): add Draft 2020-12 SSE events JSON schema and OpenAPI placeholder`
+- **Commit 2:** `081bf53` — `docs(contracts): freeze master REST/SSE API contract and PRD mapping`
+- **Commit 3:** `progress.md` itself lands in Commit 3 with message `docs(progress): log P03 completion` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 04` (`P04`)
+1. **Track 1 Begins (`[BACKEND]` — 100% Python, Zero Frontend):** Do **not** touch `frontend/` or load UI skills. Run all `uv`, `pytest`, `ruff`, and `mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; keep root `.venv` absent). Use `mypy` (`strict = true`), not `ty`, and Python `hypothesis` under `backend/tests/unit/`.
+2. **Externalized Catalog & Gates:** Populate `backend/config/provider_catalog.json` and `backend/config/pricing_catalog.json` from `implementation.md §2.4` December 2026 candidate snapshot with required `verification_status` + `verified_at` fields, capability flags, privacy flags, and MRL truncation configs mapping into `SUPPORTED_INDEXED_EMBEDDING_DIMS` (`[768, 1024, 1536]`, all `<= 4000` `halfvec` HNSW cap). **Never** include `gemini-2.5-*` or retired Groq Llama models in default catalogs.
+3. **Offline Gate + Live CLI (`backend/scripts/verify_catalog.py`):** Enforce schema compliance, banned-slug check, required `verification_status`/`verified_at`, and embedding-dim/MRL check offline in `pytest`; keep live `/models` check warning-only for keyless providers in `P04` (mandatory `--strict` gate in `P12`, `P18`, `P33`).
+4. **Error Envelope Parity (`core/errors.py`):** Align typed exceptions 1:1 with `docs/master-api-contract.md §4.2` — all **24** verbatim machine codes, `Retry-After` HTTP header mirroring, sanitized `INTERNAL_ERROR` copy, and **`PROVIDER_AUTH_FAILED` mapped to HTTP `502`** (never `401`).
+5. **Fail-Closed Core Modules:** Reject `WEB_CONCURRENCY > 1` when `JOB_RUNNER_MODE=inprocess_db`, missing `ASSET_URL_SIGNING_KEY` when `STORAGE_BACKEND=local`, bad/short `BYOK_KEK_KEYS`, missing active KEK version, and invalid `SUPPORTED_INDEXED_EMBEDDING_DIMS`; warn on `DB_SSL_MODE=disable` in `production`; pin DNS IP & unwrap `::ffff:*` IPv4-mapped IPv6 + block redirects in `core/http_client.py`; preserve `BRPD-14`/`ERR_409_IDEMPOTENCY` and Bengali `\p{L}|\p{N}` in `core/normalization.py` and `core/text_validation.py`.
