@@ -1682,6 +1682,8 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "respx" },
     { name = "ruff" },
+    { name = "types-jsonschema" },
+    { name = "types-regex" },
 ]
 
 [package.metadata]
@@ -1722,6 +1724,8 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "respx", specifier = ">=0.23.1" },
     { name = "ruff", specifier = ">=0.17.8" },
+    { name = "types-jsonschema", specifier = ">=4.26.0.20261220" },
+    { name = "types-regex", specifier = ">=2026.12.19.20261222" },
 ]
 
 [[package]]
@@ -2526,6 +2530,27 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b1/1f/cfe2f6b30557c92b3f31d41707e09cef5c1efbd87392bc6c0430c46b0e4d/tinyhtml5-2.1.0.tar.gz", hash = "sha256:60a50ec3d938a37e491efa01af895853060943dcebb5627de5b10d188b338a67", size = 179242, upload-time = "2026-03-05T17:06:30.704Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/52/48/01695a036b695f83fea7aef6955d735db0f517b1c8e25ddb399ac0bdbcbf/tinyhtml5-2.1.0-py3-none-any.whl", hash = "sha256:6e11cfff38515834268daf89d5f85bbde0b6dd02e8d9e212d1385c2289b89f0a", size = 39686, upload-time = "2026-03-05T17:06:28.498Z" },
+]
+
+[[package]]
+name = "types-jsonschema"
+version = "4.26.0.20261220"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "referencing" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/60/e4/8de259f2ead845da9296625bc0fc0f735fb6f1a77db6d63451650ff5d86d/types_jsonschema-4.26.0.20261220.tar.gz", hash = "sha256:3fd93d54ea2883f3a059b658f5c7e1a4e6d8fd837fbc8e8dd08215061b85390b", size = 16923, upload-time = "2026-12-20T07:18:38.04Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3a/c3/692d33668b7479ed5d78b3d563df8ea6c9fb48f087fe6c53df33c19363dc/types_jsonschema-4.26.0.20261220-py3-none-any.whl", hash = "sha256:00cf3bb9c38d969e0c467a8679d7f85cc1dd0a1054b6e15ed98aad461ec1cf3e", size = 16160, upload-time = "2026-12-20T07:18:37.282Z" },
+]
+
+[[package]]
+name = "types-regex"
+version = "2026.12.19.20261222"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/5f/aa/8ca493500e5f6cb2af99c5f79ab100d552bc90a7552b5e60f64a6d5fe9f5/types_regex-2026.12.19.20261222.tar.gz", hash = "sha256:e28052f1ecaece24e6d95d75fe59f03db0fb03847e4817337901dce87acdab25", size = 14986, upload-time = "2026-12-22T08:06:59.136Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/98/d224cec6b654e4204f4c14992832df3f5dc865ceab6a985326c73993172e/types_regex-2026.12.19.20261222-py3-none-any.whl", hash = "sha256:999fa4270132d42af7df636a12ab91bb6995a4c2615221ea384977c81d7c9c79", size = 11279, upload-time = "2026-12-22T08:06:58.162Z" },
 ]
 
 [[package]]

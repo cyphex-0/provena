@@ -1,8 +1,174 @@
 {
   "schema_version": "1.0.0",
   "currency": "USD",
-  "snapshot_date": null,
-  "notes": "Scaffold only. Populated with per-1M token and Vision-page pricing estimates in Phase P04.",
-  "model_rates": {},
-  "vision_page_rates": {}
+  "snapshot_date": "2026-12-21",
+  "notes": "Externalized per-1M token and Vision-page pricing estimates for December 2026 candidate snapshot models. Free-tier catalog models carry 0.0 USD rates; BYOK paid rates are configured dynamically by operator without editing backend/src/.",
+  "model_rates": {
+    "gemini/gemini-3.5-flash-lite": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    },
+    "gemini/gemini-3.1-flash-lite": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    },
+    "gemini/gemini-3.8-flash": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    },
+    "gemini/gemini-embedding-001": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    },
+    "gemini/gemini-embedding-2": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    },
+    "openrouter/google/gemma-4-31b-it:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/google/gemma-4-26b-a4b-it:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/nvidia/nemotron-3.5-super-vl:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/nvidia/nemotron-3.5-lightning:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/recursive/flint-v1.1:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/prime-intellect/intellect-4:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/z-ai/glm-5.3:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/openrouter/free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/nvidia/nemotron-3.5-embed-8b:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "openrouter/nvidia/nemotron-3.5-embed-1b:free": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "groq/openai/gpt-oss-120b": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "groq/openai/gpt-oss-20b": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "groq/qwen/qwen3.8-27b": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "public_listed",
+      "verified_at": "2026-12-21"
+    },
+    "cloudflare_workers_ai/@cf/baai/bge-m3": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "tier": "free",
+      "verification_status": "candidate_unverified",
+      "verified_at": null
+    }
+  },
+  "vision_page_rates": {
+    "gemini/gemini-3.5-flash-lite": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    },
+    "gemini/gemini-3.8-flash": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    },
+    "openrouter/google/gemma-4-31b-it:free": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    },
+    "openrouter/google/gemma-4-26b-a4b-it:free": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    },
+    "openrouter/nvidia/nemotron-3.5-super-vl:free": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    },
+    "groq/qwen/qwen3.8-27b": {
+      "per_page_usd": 0.0,
+      "tier": "free"
+    }
+  }
 }
