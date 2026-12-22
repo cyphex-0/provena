@@ -12,7 +12,12 @@ from provena.db.models.document import (
 )
 from provena.db.models.eval import EvalCase, EvalDataset, EvalResult, EvalRun
 from provena.db.models.identity import User, UserSession
-from provena.db.models.ops import BackgroundJob, DemoResponseCache, QuotaUsageDaily
+from provena.db.models.ops import (
+    BackgroundJob,
+    DemoRateLimitBucket,
+    DemoResponseCache,
+    QuotaUsageDaily,
+)
 from provena.db.models.provider import (
     FallbackPriority,
     ProviderCooldown,
@@ -27,6 +32,7 @@ __all__ = [
     "Base",
     "ChunkEmbedding",
     "Conversation",
+    "DemoRateLimitBucket",
     "DemoResponseCache",
     "Document",
     "DocumentAsset",

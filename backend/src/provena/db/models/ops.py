@@ -30,6 +30,7 @@ JOB_TYPES: tuple[str, ...] = (
 )
 JOB_STATUSES: tuple[str, ...] = ("queued", "running", "succeeded", "failed", "cancelled")
 QUOTA_BUCKET_TYPES: tuple[str, ...] = ("demo_global", "demo_ip", "demo_session")
+RATE_LIMIT_BUCKET_TYPES: tuple[str, ...] = ("demo_ip", "demo_session")
 
 
 class BackgroundJob(Base):
@@ -84,6 +85,26 @@ class QuotaUsageDaily(Base):
     bucket_key: Mapped[str] = mapped_column(Text(), primary_key=True)
     query_count: Mapped[int] = mapped_column(Integer(), server_default=text("0"), nullable=False)
     token_count: Mapped[int] = mapped_column(BigInteger(), server_default=text("0"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class DemoRateLimitBucket(Base):
+    """Hourly sliding-window sub-buckets for Layer 3 Demo session & IP rate limiting."""
+
+    __tablename__ = "demo_rate_limit_buckets"
+    __table_args__ = (
+        CheckConstraint(sql_in_check("bucket_type", RATE_LIMIT_BUCKET_TYPES), name="bucket_type"),
+        CheckConstraint("hit_count >= 0", name="hit_count_non_negative"),
+        Index("ix_demo_rate_limit_buckets_expires_at", "expires_at"),
+    )
+
+    bucket_type: Mapped[str] = mapped_column(Text(), primary_key=True)
+    bucket_key: Mapped[str] = mapped_column(Text(), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    hit_count: Mapped[int] = mapped_column(Integer(), server_default=text("0"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
