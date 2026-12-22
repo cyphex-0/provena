@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from provena.api.router import api_router
 from provena.auth.service import AuthService
+from provena.auth.turnstile import TurnstileVerifier
 from provena.core.config import Settings, load_settings
 from provena.core.errors import register_exception_handlers
 from provena.core.logging import (
@@ -22,6 +23,8 @@ from provena.core.logging import (
 )
 from provena.core.security import ByokKeyring, build_password_hasher
 from provena.db.session import create_db_engine_from_settings, create_session_factory
+from provena.demo.guard import DemoConcurrencyLimiter, DemoGuard
+from provena.demo.rate_limit import SlidingWindowRateLimiter, create_demo_rate_limiter
 from provena.providers.catalog import CatalogService, load_catalog_service
 from provena.providers.credentials import make_rebind_credential_owner_hook
 from provena.storage.base import ObjectStorage, create_object_storage
@@ -69,6 +72,9 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
     auth_service: AuthService | None,
     catalog_service: CatalogService | None,
     byok_keyring: ByokKeyring | None,
+    demo_guard: DemoGuard | None,
+    demo_rate_limiter: SlidingWindowRateLimiter | None,
+    turnstile_verifier: TurnstileVerifier | None,
 ) -> Callable[[FastAPI], Any]:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
@@ -80,6 +86,7 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
         resolved_engine = (
             engine if engine is not None else create_db_engine_from_settings(resolved_settings)
         )
+        session_factory = create_session_factory(resolved_engine)
         resolved_storage = (
             storage if storage is not None else create_object_storage(resolved_settings)
         )
@@ -107,14 +114,57 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
             )
         )
 
+        owns_rate_limiter = demo_rate_limiter is None and demo_guard is None
+        resolved_rate_limiter = (
+            demo_rate_limiter
+            if demo_rate_limiter is not None
+            else (
+                demo_guard.rate_limiter
+                if demo_guard is not None
+                else create_demo_rate_limiter(resolved_settings, session_factory)
+            )
+        )
+        resolved_turnstile = (
+            turnstile_verifier
+            if turnstile_verifier is not None
+            else (
+                demo_guard.turnstile
+                if demo_guard is not None
+                else TurnstileVerifier.from_settings(resolved_settings)
+            )
+        )
+        resolved_concurrency = (
+            demo_guard.concurrency
+            if demo_guard is not None
+            else DemoConcurrencyLimiter(
+                max_per_session=resolved_settings.DEMO_MAX_CONCURRENT_PER_SESSION,
+                max_global=resolved_settings.DEMO_MAX_CONCURRENT_GLOBAL,
+            )
+        )
+        resolved_demo_guard = (
+            demo_guard
+            if demo_guard is not None
+            else DemoGuard(
+                settings=resolved_settings,
+                session_factory=session_factory,
+                rate_limiter=resolved_rate_limiter,
+                turnstile=resolved_turnstile,
+                concurrency=resolved_concurrency,
+            )
+        )
+
         app_instance.state.settings = resolved_settings
         app_instance.state.engine = resolved_engine
-        app_instance.state.session_factory = create_session_factory(resolved_engine)
+        app_instance.state.session_factory = session_factory
         app_instance.state.storage = resolved_storage
         app_instance.state.byok_keyring = resolved_keyring
         app_instance.state.catalog_service = resolved_catalog
         app_instance.state.password_hasher = password_hasher
         app_instance.state.auth_service = resolved_auth_service
+        app_instance.state.demo_rate_limiter = resolved_rate_limiter
+        app_instance.state.turnstile_verifier = resolved_turnstile
+        app_instance.state.demo_concurrency_limiter = resolved_concurrency
+        app_instance.state.demo_guard = resolved_demo_guard
         app_instance.state.heavy_task_semaphore = asyncio.Semaphore(1)
         app_instance.state.argon2_semaphore = argon2_semaphore
         app_instance.state.privacy_notices = resolved_catalog.privacy_notices()
@@ -122,6 +172,8 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
         try:
             yield
         finally:
+            if owns_rate_limiter:
+                await resolved_rate_limiter.close()
             if owns_engine:
                 await resolved_engine.dispose()
 
@@ -136,6 +188,9 @@ def create_app(  # noqa: PLR0913 — explicit DI overrides for tests
     auth_service: AuthService | None = None,
     catalog_service: CatalogService | None = None,
     byok_keyring: ByokKeyring | None = None,
+    demo_guard: DemoGuard | None = None,
+    demo_rate_limiter: SlidingWindowRateLimiter | None = None,
+    turnstile_verifier: TurnstileVerifier | None = None,
 ) -> FastAPI:
     """Create and configure the Provena FastAPI application instance."""
     fastapi_app = FastAPI(
@@ -149,6 +204,9 @@ def create_app(  # noqa: PLR0913 — explicit DI overrides for tests
             auth_service=auth_service,
             catalog_service=catalog_service,
             byok_keyring=byok_keyring,
+            demo_guard=demo_guard,
+            demo_rate_limiter=demo_rate_limiter,
+            turnstile_verifier=turnstile_verifier,
         ),
     )
 
