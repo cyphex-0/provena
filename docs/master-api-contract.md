@@ -347,8 +347,8 @@ Returned by `GET /api/v1/documents/{document_id}/original-url`, `GET /api/v1/ass
 | `meta` | `message_id`, `conversation_id`, `pipeline_mode`, `is_cached_demo` | `auto_title?` (`string \| null`) | `pipeline_mode`: `provena` \| `basic_baseline` |
 | `status` | `stage`, `label`, `doc_count`, `referenced_files[]` | — | `doc_count >= 0`; powers live pills (e.g., `"Cross-checking Amendment_2025.pdf..."`) |
 | `trace_step` | `step_order`, `step_type`, `label`, `referenced_files[]`, `retrieved_count`, `kept_count`, `duration_ms`, `status`, `summary` | — | `step_type`: 11 values matching `trace_steps.step_type`; `status`: `running` \| `ok` \| `skipped` \| `warning` \| `error`; `summary`: structured object (supports `sub_queries[]`, `note`, `rewrite_query`, `input`, `output`) |
-| `token` | `delta` | — | Non-empty Markdown UTF-8 string chunk (English/Bengali safe) |
-| `citation` | `citation_key`, `document_id`, `document_filename`, `primary_page`, `page_numbers[]`, `section_heading`, `excerpt`, `low_ocr_confidence` | `section_heading` nullable | `primary_page >= 1`; `page_numbers[]`: unique ints `>= 1`, `minItems: 1` (multi-page stitched table provenance) |
+| `token` | `delta` | — | Non-empty Markdown UTF-8 string chunk (English/Bengali safe); inline citation markers use `[[c1]]`, `[[c2]]`, ... (see wire rule below) |
+| `citation` | `citation_key`, `document_id`, `document_filename`, `primary_page`, `page_numbers[]`, `section_heading`, `excerpt`, `low_ocr_confidence` | `section_heading` nullable | `citation_key`: canonical `c1`, `c2`, ... (`c<N>`); `primary_page >= 1`; `page_numbers[]`: unique ints `>= 1`, `minItems: 1` (multi-page stitched table provenance) |
 | `failover_toast` | `from_provider`, `to_provider`, `reason_code`, `message` | — | `reason_code`: `rate_limited` \| `quota_exhausted` \| `timeout` \| `provider_5xx` \| `connection_error` \| `provider_auth_failed` \| `invalid_response` \| `token_budget_exceeded` \| `cooldown_skip` \| `model_unavailable` |
 | `done` | `message_id`, `confidence`, `cross_checked_doc_count`, `conflict_status`, `abstained`, `provider_id`, `model_id`, `latency_ms`, `input_tokens`, `output_tokens`, `estimated_cost_usd`, `citations[]`, `is_cached_demo` | `conflict_summary?` (`object \| null`); `provider_id`, `model_id`, `estimated_cost_usd` nullable | `confidence`: `high` \| `medium` \| `not_found`; `conflict_status`: `none` \| `update_detected` \| `unresolved_conflict`; `estimated_cost_usd`: `0.0` (free tier) or `null` (unknown custom endpoint) |
 | `error` | `code`, `message`, `partial_saved` | `retry_after_seconds?` (`int >= 0 \| null`) | `code`: exact 24-value enum from §4.2 |
@@ -361,6 +361,11 @@ data: {"stage":"search_hop","label":"Cross-checking BRPD_Circular_14_2025.pdf...
 event: token
 data: {"delta":"বাংলাদেশ ব্যাংকের BRPD-14 অনুযায়ী "}
 ```
+
+#### Inline Citation Marker Wire Rule (`[[cN]]`)
+- **Canonical Format:** `citation.citation_key` values take the canonical form `c1`, `c2`, ... (`c<N>`, `N >= 1`). In both streamed `token.delta` chunks and persisted `messages.content_markdown`, models **must** emit inline citation markers strictly as `[[c1]]`, `[[c2]]`, etc. (i.e., `[[<citation_key>]]`, matching `citation.citation_key` without extra spaces or double-wrapping).
+- **Verification Scope (`P15` `citation_verifier` vs `P18` Judge):** Deterministic `citation_verifier` checks membership strictly against the exact retrieved candidate pool (`document_id`, `chunk_id`, `primary_page`, `page_numbers[]`) — it does **not** perform semantic NLI. Claim-level grounding support against cited excerpts is evaluated quantitatively by the `P18` faithfulness judge. Only verified citations are persisted in `message_citations` and emitted in `citation` / `done.citations[]`.
+- **Frontend Rendering & Unverified Marker Stripping (`P24`):** During streaming, the client renders verified `[[cN]]` markers (once the matching `citation` event has arrived) as clickable `[filename, p.X]` citation pills. Once the terminal `done` event arrives, any remaining unverified or orphaned `[[c...]]` markers without a matching entry in `done.citations[]` **must** be hidden/stripped from rendered output (and never left as raw `[[cN]]` tokens).
 
 ### 8.2 Ingestion Progress SSE (`GET /api/v1/workspaces/{workspace_id}/documents/events` — 3 Events)
 
