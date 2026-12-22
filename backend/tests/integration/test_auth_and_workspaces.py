@@ -12,9 +12,10 @@ import httpx
 import pytest
 from sqlalchemy import delete, select
 
-from provena.auth import service as auth_service_mod
 from provena.auth.dependencies import SESSION_COOKIE_NAME
+from provena.auth.service import AuthService
 from provena.core.config import Settings
+from provena.core.security import build_password_hasher
 from provena.db.models.chat import Conversation
 from provena.db.models.document import Document
 from provena.db.models.identity import User, UserSession
@@ -140,7 +141,6 @@ async def test_dual_transport_auth_migration_isolation_and_hard_delete(  # noqa:
     db_engine: AsyncEngine,
     tmp_path: Path,
     auth_transport: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _cleanup_all(db_engine)
     db_url = resolve_test_database_url()
@@ -153,7 +153,13 @@ async def test_dual_transport_auth_migration_isolation_and_hard_delete(  # noqa:
         hook_calls.append((from_session_id, to_user_id))
         return 1
 
-    monkeypatch.setattr(auth_service_mod, "rebind_credential_owner", spy_rebind)
+    auth_svc = AuthService(
+        session_ttl_hours=settings.SESSION_TTL_HOURS,
+        ip_hash_key=settings.BYOK_FINGERPRINT_KEY.get_secret_value(),
+        password_hasher=build_password_hasher(settings),
+        argon2_semaphore=asyncio.Semaphore(1),
+        rebind_hook=spy_rebind,
+    )
 
     # Seed Demo workspace + 2 docs (1 ready, 1 processing)
     factory = create_session_factory(db_engine)
@@ -189,7 +195,7 @@ async def test_dual_transport_auth_migration_isolation_and_hard_delete(  # noqa:
             )
         )
 
-    app = create_app(settings=settings, engine=db_engine, storage=storage)
+    app = create_app(settings=settings, engine=db_engine, storage=storage, auth_service=auth_svc)
     try:
         async with (
             app.router.lifespan_context(app),
@@ -539,7 +545,6 @@ async def test_dual_transport_auth_migration_isolation_and_hard_delete(  # noqa:
 async def test_register_rolls_back_db_when_rebind_hook_raises(
     db_engine: AsyncEngine,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _cleanup_all(db_engine)
     db_url = resolve_test_database_url()
@@ -549,8 +554,14 @@ async def test_register_rolls_back_db_when_rebind_hook_raises(
         msg = "simulated AAD rebind failure"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(auth_service_mod, "rebind_credential_owner", boom_hook)
-    app = create_app(settings=settings, engine=db_engine)
+    auth_svc = AuthService(
+        session_ttl_hours=settings.SESSION_TTL_HOURS,
+        ip_hash_key=settings.BYOK_FINGERPRINT_KEY.get_secret_value(),
+        password_hasher=build_password_hasher(settings),
+        argon2_semaphore=asyncio.Semaphore(1),
+        rebind_hook=boom_hook,
+    )
+    app = create_app(settings=settings, engine=db_engine, auth_service=auth_svc)
     try:
         async with (
             app.router.lifespan_context(app),
