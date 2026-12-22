@@ -242,6 +242,113 @@ async def clone_demo_corpus_to_workspace(  # noqa: C901, PLR0912, PLR0915
             .all()
         )
 
+    # Snapshot ORM attributes into plain values before rolling back the read transaction
+    # so subsequent ObjectStorage IO and write transactions never trigger MissingGreenlet.
+    doc_snapshots: list[dict[str, Any]] = [
+        {
+            "id": d.id,
+            "filename": d.filename,
+            "sanitized_filename": d.sanitized_filename,
+            "content_sha256": d.content_sha256,
+            "mime_type": d.mime_type,
+            "doc_type": d.doc_type,
+            "size_bytes": d.size_bytes,
+            "page_count": d.page_count,
+            "status": d.status,
+            "tags": list(d.tags),
+            "document_date": d.document_date,
+            "document_year": d.document_year,
+            "date_source": d.date_source,
+            "version_label": d.version_label,
+            "version_group_id": d.version_group_id,
+            "original_storage_key": d.original_storage_key,
+        }
+        for d in docs_to_clone
+    ]
+    asset_snapshots: list[dict[str, Any]] = [
+        {
+            "id": a.id,
+            "document_id": a.document_id,
+            "page_number": a.page_number,
+            "asset_type": a.asset_type,
+            "crop_bbox_json": a.crop_bbox_json,
+            "caption": a.caption,
+            "storage_key": a.storage_key,
+            "mime_type": a.mime_type,
+            "byte_size": a.byte_size,
+        }
+        for a in demo_assets
+    ]
+    page_snapshots: list[dict[str, Any]] = [
+        {
+            "id": p.id,
+            "document_id": p.document_id,
+            "page_number": p.page_number,
+            "extraction_mode": p.extraction_mode,
+            "triage_reason": p.triage_reason,
+            "status": p.status,
+            "markdown_content": p.markdown_content,
+            "ocr_confidence": p.ocr_confidence,
+            "low_ocr_confidence": p.low_ocr_confidence,
+            "has_tables": p.has_tables,
+            "has_charts": p.has_charts,
+            "render_storage_key": p.render_storage_key,
+            "attempt_count": p.attempt_count,
+        }
+        for p in demo_pages
+    ]
+    chunk_snapshots: list[dict[str, Any]] = [
+        {
+            "id": c.id,
+            "document_id": c.document_id,
+            "chunk_index": c.chunk_index,
+            "primary_page": c.primary_page,
+            "page_numbers": list(c.page_numbers),
+            "table_group_id": c.table_group_id,
+            "section_heading": c.section_heading,
+            "content": c.content,
+            "normalized_text": c.normalized_text,
+            "token_count": c.token_count,
+            "low_ocr_confidence": c.low_ocr_confidence,
+            "document_year": c.document_year,
+            "tags": list(c.tags),
+        }
+        for c in demo_chunks
+    ]
+    embedding_snapshots: list[dict[str, Any]] = [
+        {
+            "chunk_id": emb.chunk_id,
+            "embedding_profile_id": emb.embedding_profile_id,
+            "embedding_dim": emb.embedding_dim,
+            "embedding": list(emb.embedding),
+        }
+        for emb in demo_embeddings
+    ]
+    relation_snapshots: list[dict[str, Any]] = [
+        {
+            "source_document_id": rel.source_document_id,
+            "target_document_id": rel.target_document_id,
+            "relation_type": rel.relation_type,
+            "created_by": rel.created_by,
+        }
+        for rel in demo_relations
+    ]
+    dataset_snapshots: list[dict[str, Any]] = [
+        {"id": ds.id, "name": ds.name, "description": ds.description} for ds in datasets_to_clone
+    ]
+    case_snapshots: list[dict[str, Any]] = [
+        {
+            "dataset_id": case.dataset_id,
+            "case_code": case.case_code,
+            "category": case.category,
+            "question": case.question,
+            "expected_answer": case.expected_answer,
+            "expected_sources_json": case.expected_sources_json,
+            "should_abstain": case.should_abstain,
+        }
+        for case in demo_eval_cases
+    ]
+
     # End read transaction before performing ObjectStorage IO.
     if db.in_transaction():
         await db.rollback()
@@ -252,53 +359,55 @@ async def clone_demo_corpus_to_workspace(  # noqa: C901, PLR0912, PLR0915
     new_asset_storage_keys: dict[UUID, str] = {}
     new_render_storage_keys: dict[UUID, str] = {}
 
-    for d in docs_to_clone:
-        new_doc_id = doc_id_map[d.id]
-        target_key = f"workspaces/{target_ws_id}/documents/{new_doc_id}/{d.sanitized_filename}"
-        safe_headers = build_safe_object_headers(d.sanitized_filename, d.doc_type)
+    for doc_s in doc_snapshots:
+        new_doc_id = doc_id_map[doc_s["id"]]
+        target_key = (
+            f"workspaces/{target_ws_id}/documents/{new_doc_id}/{doc_s['sanitized_filename']}"
+        )
+        safe_headers = build_safe_object_headers(doc_s["sanitized_filename"], doc_s["doc_type"])
         await _copy_storage_object(
             storage,
-            source_key=d.original_storage_key,
+            source_key=doc_s["original_storage_key"],
             target_key=target_key,
             content_type=safe_headers["Content-Type"],
             content_disposition=safe_headers["Content-Disposition"],
         )
-        new_doc_storage_keys[d.id] = target_key
+        new_doc_storage_keys[doc_s["id"]] = target_key
 
-    for a in demo_assets:
+    for a in asset_snapshots:
         new_asset_id = uuid4()
-        asset_id_map[a.id] = new_asset_id
-        new_doc_id = doc_id_map[a.document_id]
-        ext = get_extension(a.storage_key) or ".png"
+        asset_id_map[a["id"]] = new_asset_id
+        new_doc_id = doc_id_map[a["document_id"]]
+        ext = get_extension(a["storage_key"]) or ".png"
         target_key = f"workspaces/{target_ws_id}/documents/{new_doc_id}/assets/{new_asset_id}{ext}"
         await _copy_storage_object(
             storage,
-            source_key=a.storage_key,
+            source_key=a["storage_key"],
             target_key=target_key,
-            content_type=a.mime_type,
+            content_type=a["mime_type"],
             content_disposition=f'inline; filename="{new_asset_id}{ext}"',
         )
-        new_asset_storage_keys[a.id] = target_key
+        new_asset_storage_keys[a["id"]] = target_key
 
-    for p in demo_pages:
-        if p.render_storage_key:
-            new_doc_id = doc_id_map[p.document_id]
-            ext = get_extension(p.render_storage_key) or ".png"
+    for p in page_snapshots:
+        if p["render_storage_key"]:
+            new_doc_id = doc_id_map[p["document_id"]]
+            ext = get_extension(p["render_storage_key"]) or ".png"
             target_key = (
-                f"workspaces/{target_ws_id}/documents/{new_doc_id}/renders/p{p.page_number}{ext}"
+                f"workspaces/{target_ws_id}/documents/{new_doc_id}/renders/p{p['page_number']}{ext}"
             )
             await _copy_storage_object(
                 storage,
-                source_key=p.render_storage_key,
+                source_key=p["render_storage_key"],
                 target_key=target_key,
                 content_type="image/png" if ext == ".png" else "image/webp",
-                content_disposition=f'inline; filename="page_{p.page_number}{ext}"',
+                content_disposition=f'inline; filename="page_{p["page_number"]}{ext}"',
             )
-            new_render_storage_keys[p.id] = target_key
+            new_render_storage_keys[p["id"]] = target_key
 
     # Persist all cloned DB rows atomically in one transaction.
-    chunk_id_map: dict[UUID, UUID] = {c.id: uuid4() for c in demo_chunks}
-    ds_id_map: dict[UUID, UUID] = {ds.id: uuid4() for ds in datasets_to_clone}
+    chunk_id_map: dict[UUID, UUID] = {c["id"]: uuid4() for c in chunk_snapshots}
+    ds_id_map: dict[UUID, UUID] = {ds["id"]: uuid4() for ds in dataset_snapshots}
     reindex_required = False
     cloned_relations = 0
 
@@ -319,96 +428,96 @@ async def clone_demo_corpus_to_workspace(  # noqa: C901, PLR0912, PLR0915
         else:
             reindex_required = ws_row.reindex_required
 
-        for d in docs_to_clone:
+        for doc_s in doc_snapshots:
             db.add(
                 Document(
-                    id=doc_id_map[d.id],
+                    id=doc_id_map[doc_s["id"]],
                     workspace_id=target_ws_id,
-                    filename=d.filename,
-                    sanitized_filename=d.sanitized_filename,
-                    content_sha256=d.content_sha256,
-                    mime_type=d.mime_type,
-                    doc_type=d.doc_type,
-                    size_bytes=d.size_bytes,
-                    page_count=d.page_count,
-                    status=d.status,
-                    tags=list(d.tags),
-                    document_date=d.document_date,
-                    document_year=d.document_year,
-                    date_source=d.date_source,
-                    version_label=d.version_label,
-                    version_group_id=d.version_group_id,
-                    original_storage_key=new_doc_storage_keys[d.id],
+                    filename=doc_s["filename"],
+                    sanitized_filename=doc_s["sanitized_filename"],
+                    content_sha256=doc_s["content_sha256"],
+                    mime_type=doc_s["mime_type"],
+                    doc_type=doc_s["doc_type"],
+                    size_bytes=doc_s["size_bytes"],
+                    page_count=doc_s["page_count"],
+                    status=doc_s["status"],
+                    tags=doc_s["tags"],
+                    document_date=doc_s["document_date"],
+                    document_year=doc_s["document_year"],
+                    date_source=doc_s["date_source"],
+                    version_label=doc_s["version_label"],
+                    version_group_id=doc_s["version_group_id"],
+                    original_storage_key=new_doc_storage_keys[doc_s["id"]],
                 )
             )
 
-        for a in demo_assets:
+        for a in asset_snapshots:
             db.add(
                 DocumentAsset(
-                    id=asset_id_map[a.id],
+                    id=asset_id_map[a["id"]],
                     workspace_id=target_ws_id,
-                    document_id=doc_id_map[a.document_id],
-                    page_number=a.page_number,
-                    asset_type=a.asset_type,
-                    crop_bbox_json=a.crop_bbox_json,
-                    caption=a.caption,
-                    storage_key=new_asset_storage_keys[a.id],
-                    mime_type=a.mime_type,
-                    byte_size=a.byte_size,
+                    document_id=doc_id_map[a["document_id"]],
+                    page_number=a["page_number"],
+                    asset_type=a["asset_type"],
+                    crop_bbox_json=a["crop_bbox_json"],
+                    caption=a["caption"],
+                    storage_key=new_asset_storage_keys[a["id"]],
+                    mime_type=a["mime_type"],
+                    byte_size=a["byte_size"],
                 )
             )
 
-        for p in demo_pages:
+        for p in page_snapshots:
             db.add(
                 DocumentPage(
                     id=uuid4(),
                     workspace_id=target_ws_id,
-                    document_id=doc_id_map[p.document_id],
-                    page_number=p.page_number,
-                    extraction_mode=p.extraction_mode,
-                    triage_reason=p.triage_reason,
-                    status=p.status,
-                    markdown_content=_rewrite_asset_links(p.markdown_content, asset_id_map),
-                    ocr_confidence=p.ocr_confidence,
-                    low_ocr_confidence=p.low_ocr_confidence,
-                    has_tables=p.has_tables,
-                    has_charts=p.has_charts,
-                    render_storage_key=new_render_storage_keys.get(p.id),
-                    attempt_count=p.attempt_count,
+                    document_id=doc_id_map[p["document_id"]],
+                    page_number=p["page_number"],
+                    extraction_mode=p["extraction_mode"],
+                    triage_reason=p["triage_reason"],
+                    status=p["status"],
+                    markdown_content=_rewrite_asset_links(p["markdown_content"], asset_id_map),
+                    ocr_confidence=p["ocr_confidence"],
+                    low_ocr_confidence=p["low_ocr_confidence"],
+                    has_tables=p["has_tables"],
+                    has_charts=p["has_charts"],
+                    render_storage_key=new_render_storage_keys.get(p["id"]),
+                    attempt_count=p["attempt_count"],
                     last_error=None,
                 )
             )
 
-        for c in demo_chunks:
+        for c in chunk_snapshots:
             db.add(
                 DocumentChunk(
-                    id=chunk_id_map[c.id],
+                    id=chunk_id_map[c["id"]],
                     workspace_id=target_ws_id,
-                    document_id=doc_id_map[c.document_id],
-                    chunk_index=c.chunk_index,
-                    primary_page=c.primary_page,
-                    page_numbers=list(c.page_numbers),
-                    table_group_id=c.table_group_id,
-                    section_heading=c.section_heading,
-                    content=c.content,
-                    normalized_text=c.normalized_text,
-                    token_count=c.token_count,
-                    low_ocr_confidence=c.low_ocr_confidence,
-                    document_year=c.document_year,
-                    tags=list(c.tags),
+                    document_id=doc_id_map[c["document_id"]],
+                    chunk_index=c["chunk_index"],
+                    primary_page=c["primary_page"],
+                    page_numbers=c["page_numbers"],
+                    table_group_id=c["table_group_id"],
+                    section_heading=c["section_heading"],
+                    content=c["content"],
+                    normalized_text=c["normalized_text"],
+                    token_count=c["token_count"],
+                    low_ocr_confidence=c["low_ocr_confidence"],
+                    document_year=c["document_year"],
+                    tags=c["tags"],
                 )
             )
 
         await db.flush()
 
-        for emb in demo_embeddings:
+        for emb in embedding_snapshots:
             db.add(
                 ChunkEmbedding(
-                    chunk_id=chunk_id_map[emb.chunk_id],
-                    embedding_profile_id=emb.embedding_profile_id,
+                    chunk_id=chunk_id_map[emb["chunk_id"]],
+                    embedding_profile_id=emb["embedding_profile_id"],
                     workspace_id=target_ws_id,
-                    embedding_dim=emb.embedding_dim,
-                    embedding=list(emb.embedding),
+                    embedding_dim=emb["embedding_dim"],
+                    embedding=emb["embedding"],
                 )
             )
 
@@ -422,12 +531,12 @@ async def clone_demo_corpus_to_workspace(  # noqa: C901, PLR0912, PLR0915
             .scalars()
             .all()
         }
-        for rel in demo_relations:
-            new_src = doc_id_map.get(rel.source_document_id)
-            new_tgt = doc_id_map.get(rel.target_document_id)
+        for rel in relation_snapshots:
+            new_src = doc_id_map.get(rel["source_document_id"])
+            new_tgt = doc_id_map.get(rel["target_document_id"])
             if new_src is None or new_tgt is None or new_src == new_tgt:
                 continue
-            edge_key = (new_src, new_tgt, rel.relation_type)
+            edge_key = (new_src, new_tgt, rel["relation_type"])
             if edge_key in existing_rel_keys:
                 continue
             db.add(
@@ -436,50 +545,52 @@ async def clone_demo_corpus_to_workspace(  # noqa: C901, PLR0912, PLR0915
                     workspace_id=target_ws_id,
                     source_document_id=new_src,
                     target_document_id=new_tgt,
-                    relation_type=rel.relation_type,
-                    created_by=rel.created_by,
+                    relation_type=rel["relation_type"],
+                    created_by=rel["created_by"],
                 )
             )
             existing_rel_keys.add(edge_key)
             cloned_relations += 1
 
-        for ds in datasets_to_clone:
+        for ds in dataset_snapshots:
             db.add(
                 EvalDataset(
-                    id=ds_id_map[ds.id],
+                    id=ds_id_map[ds["id"]],
                     workspace_id=target_ws_id,
-                    name=ds.name,
-                    description=ds.description,
+                    name=ds["name"],
+                    description=ds["description"],
                     is_seeded_demo=False,
                 )
             )
 
-        for case in demo_eval_cases:
+        await db.flush()
+
+        for case in case_snapshots:
             db.add(
                 EvalCase(
                     id=uuid4(),
-                    dataset_id=ds_id_map[case.dataset_id],
-                    case_code=case.case_code,
-                    category=case.category,
-                    question=case.question,
-                    expected_answer=case.expected_answer,
+                    dataset_id=ds_id_map[case["dataset_id"]],
+                    case_code=case["case_code"],
+                    category=case["category"],
+                    question=case["question"],
+                    expected_answer=case["expected_answer"],
                     expected_sources_json=_remap_expected_sources(
-                        case.expected_sources_json, doc_id_map
+                        case["expected_sources_json"], doc_id_map
                     ),
-                    should_abstain=case.should_abstain,
+                    should_abstain=case["should_abstain"],
                 )
             )
 
     return CloneSampleResult(
         workspace_id=target_ws_id,
-        cloned_documents=len(docs_to_clone),
+        cloned_documents=len(doc_snapshots),
         skipped_documents=skipped_documents,
-        cloned_pages=len(demo_pages),
-        cloned_assets=len(demo_assets),
-        cloned_chunks=len(demo_chunks),
-        cloned_embeddings=len(demo_embeddings),
+        cloned_pages=len(page_snapshots),
+        cloned_assets=len(asset_snapshots),
+        cloned_chunks=len(chunk_snapshots),
+        cloned_embeddings=len(embedding_snapshots),
         cloned_relations=cloned_relations,
-        cloned_eval_datasets=len(datasets_to_clone),
-        cloned_eval_cases=len(demo_eval_cases),
+        cloned_eval_datasets=len(dataset_snapshots),
+        cloned_eval_cases=len(case_snapshots),
         reindex_required=reindex_required,
     )

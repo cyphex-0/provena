@@ -318,6 +318,8 @@ async def _create_document_and_job(  # noqa: PLR0913
         created_at=now,
         updated_at=now,
     )
+    if db.in_transaction():
+        await db.rollback()
     async with db.begin():
         db.add(doc)
         db.add(job)
@@ -820,10 +822,13 @@ async def delete_document(
 
     await get_workspace_for_mutation(doc.workspace_id, principal, db)
     target_id = doc.id
+    orig_key = doc.original_storage_key
+    ws_id = doc.workspace_id
     if db.in_transaction():
         await db.rollback()
 
-    await _delete_document_storage(storage, doc)
+    await storage.delete(orig_key)
+    await storage.delete_prefix(f"workspaces/{ws_id}/documents/{target_id}/")
 
     async with db.begin():
         await db.execute(delete(Document).where(Document.id == target_id))
@@ -868,13 +873,15 @@ async def bulk_documents_action(
         await db.commit()
         return BulkDocumentsResponse(action="add_tag", affected_count=len(target_docs))
 
-    # delete_selected: delete storage objects first, then cascade DB rows.
+    # delete_selected: capture keys before rollback, delete storage first, then cascade DB rows.
+    delete_targets = [(doc.id, doc.original_storage_key, doc.workspace_id) for doc in target_docs]
     if db.in_transaction():
         await db.rollback()
-    for doc in target_docs:
-        await _delete_document_storage(storage, doc)
+    for doc_id, orig_key, ws_id in delete_targets:
+        await storage.delete(orig_key)
+        await storage.delete_prefix(f"workspaces/{ws_id}/documents/{doc_id}/")
 
-    target_ids = [doc.id for doc in target_docs]
+    target_ids = [doc_id for doc_id, _, _ in delete_targets]
     if target_ids:
         async with db.begin():
             await db.execute(
