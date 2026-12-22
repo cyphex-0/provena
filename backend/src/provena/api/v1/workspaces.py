@@ -221,3 +221,44 @@ async def delete_workspace(
             raise NotFoundError(msg)
 
     return WorkspaceDeleteResponse(deleted=True, workspace_id=target_id)
+
+
+class LoadSampleResponse(BaseModel):
+    workspace_id: UUID
+    cloned_documents: int
+    skipped_documents: int
+    cloned_pages: int
+    cloned_assets: int
+    cloned_chunks: int
+    cloned_embeddings: int
+    cloned_relations: int
+    cloned_eval_datasets: int
+    cloned_eval_cases: int
+    reindex_required: bool
+
+
+@router.post("/{workspace_id}/load-sample", response_model=LoadSampleResponse)
+async def load_sample_documents(
+    workspace_id: UUID,
+    db: DbSessionDep,
+    storage: StorageDep,
+    principal: PrincipalDep,
+    _csrf: CsrfCheckDep,
+) -> LoadSampleResponse:
+    from provena.demo.cloner import clone_demo_corpus_to_workspace  # noqa: PLC0415
+
+    workspace = await get_workspace_for_mutation(workspace_id, principal, db)
+    result = await clone_demo_corpus_to_workspace(db, storage, workspace)
+    return LoadSampleResponse(
+        workspace_id=result.workspace_id,
+        cloned_documents=result.cloned_documents,
+        skipped_documents=result.skipped_documents,
+        cloned_pages=result.cloned_pages,
+        cloned_assets=result.cloned_assets,
+        cloned_chunks=result.cloned_chunks,
+        cloned_embeddings=result.cloned_embeddings,
+        cloned_relations=result.cloned_relations,
+        cloned_eval_datasets=result.cloned_eval_datasets,
+        cloned_eval_cases=result.cloned_eval_cases,
+        reindex_required=result.reindex_required,
+    )
