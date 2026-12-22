@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.integration
 
-EXPECTED_26_TABLES = frozenset(
+EXPECTED_27_TABLES = frozenset(
     {
         "users",
         "user_sessions",
@@ -66,6 +66,7 @@ EXPECTED_26_TABLES = frozenset(
         "background_jobs",
         "quota_usage_daily",
         "demo_response_cache",
+        "demo_rate_limit_buckets",
     }
 )
 
@@ -171,7 +172,7 @@ async def _seed_document_and_chunk(  # noqa: PLR0913 — test helper with defaul
     return doc, chunk
 
 
-async def test_all_26_tables_and_extensions_exist(db_session: AsyncSession) -> None:
+async def test_all_27_tables_and_extensions_exist(db_session: AsyncSession) -> None:
     rows = await db_session.execute(
         text(
             """
@@ -184,7 +185,7 @@ async def test_all_26_tables_and_extensions_exist(db_session: AsyncSession) -> N
         )
     )
     tables = frozenset(row[0] for row in rows)
-    assert tables == EXPECTED_26_TABLES
+    assert tables == EXPECTED_27_TABLES
 
     ext_rows = await db_session.execute(
         text(

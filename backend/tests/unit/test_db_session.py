@@ -19,7 +19,7 @@ from provena.db.session import (
 
 pytestmark = pytest.mark.unit
 
-EXPECTED_26_TABLES = frozenset(
+EXPECTED_27_TABLES = frozenset(
     {
         "users",
         "user_sessions",
@@ -47,6 +47,7 @@ EXPECTED_26_TABLES = frozenset(
         "background_jobs",
         "quota_usage_daily",
         "demo_response_cache",
+        "demo_rate_limit_buckets",
     }
 )
 
@@ -165,10 +166,10 @@ async def test_run_with_iterative_scan_rejects_bad_max_scan_tuples(bad_max: obje
             pass
 
 
-def test_orm_metadata_contains_exact_26_tables_and_packing_constraints() -> None:
+def test_orm_metadata_contains_exact_27_tables_and_packing_constraints() -> None:
     actual = frozenset(Base.metadata.tables.keys())
-    assert actual == EXPECTED_26_TABLES
-    assert len(actual) == 26
+    assert actual == EXPECTED_27_TABLES
+    assert len(actual) == 27
 
     ce = Base.metadata.tables["chunk_embeddings"]
     assert "created_at" not in ce.columns
