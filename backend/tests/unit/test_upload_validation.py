@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import AsyncIterator
 
 from provena.core.errors import (
     EncryptedOrCorruptedFileError,
@@ -19,7 +21,9 @@ from provena.ingestion.validation import (
     build_safe_object_headers,
     probe_pdf_integrity,
     sanitize_filename,
+    stream_to_temp_file,
     validate_batch_count,
+    validate_extension,
     validate_extension_and_magic_bytes,
     validate_size_limit,
 )
@@ -35,6 +39,16 @@ MINIMAL_VALID_PDF = (
     b"trailer << /Size 4 /Root 1 0 R >>\nstartxref\n182\n%%EOF\n"
 )
 
+# Minimal PDF carrying a Standard /Encrypt dictionary (rejected by PDFium as password-protected).
+ENCRYPTED_PDF = (
+    b"%PDF-1.4\n"
+    b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+    b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+    b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj\n"
+    b"4 0 obj << /Filter /Standard /V 1 /R 2 /O (abc) /U (def) /P -4 >> endobj\n"
+    b"trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF\n"
+)
+
 # Valid 1x1 PNG bytes.
 MINIMAL_PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -45,11 +59,12 @@ MINIMAL_PNG = (
 
 class TestSanitizeFilename:
     def test_strips_path_traversal_and_control_chars(self) -> None:
-        raw = "../../etc/passwd\x00\x1f.pdf"
+        raw = "../../etc/passwd\x00\x1f\u202e.pdf"
         cleaned = sanitize_filename(raw)
         assert "/" not in cleaned
         assert "\\" not in cleaned
         assert "\x00" not in cleaned
+        assert "\u202e" not in cleaned
         assert cleaned.endswith(".pdf")
 
     def test_preserves_unicode_bengali_filename(self) -> None:
@@ -82,6 +97,23 @@ class TestSafeObjectHeaders:
         assert csv_headers["Content-Type"] == "text/csv; charset=utf-8"
         assert csv_headers["Content-Disposition"].startswith("attachment;")
 
+    def test_bengali_filename_uses_safe_ascii_fallback_and_rfc5987(self) -> None:
+        headers = build_safe_object_headers("বিআরপিডি.pdf", "digital")
+        disp = headers["Content-Disposition"]
+        assert 'filename="document.pdf"' in disp
+        assert "filename*=UTF-8''" in disp
+        assert "\r" not in disp
+        assert "\n" not in disp
+
+    def test_header_injection_characters_scrubbed(self) -> None:
+        headers = build_safe_object_headers('evil";X=1\r\n.pdf', "digital")
+        disp = headers["Content-Disposition"]
+        assert "\r" not in disp
+        assert "\n" not in disp
+        ascii_part = disp.split('filename="', maxsplit=1)[1].split('"', maxsplit=1)[0]
+        assert ";" not in ascii_part
+        assert '"' not in ascii_part
+
 
 class TestExtensionAndMagicBytes:
     def test_allows_valid_pdf_png_jpg_webp_md_txt_csv(self) -> None:
@@ -98,24 +130,54 @@ class TestExtensionAndMagicBytes:
         assert validate_extension_and_magic_bytes("g.txt", b"plain text")[0] == "text"
         assert validate_extension_and_magic_bytes("h.csv", b"col1,col2\n1,2\n")[0] == "csv"
 
-    def test_rejects_disallowed_extension(self) -> None:
+    def test_validate_extension_rejects_disallowed_extension(self) -> None:
         with pytest.raises(UnsupportedFileTypeError):
-            validate_extension_and_magic_bytes("malware.exe", b"MZ\x90\x00")
+            validate_extension("malware.exe")
+        with pytest.raises(UnsupportedFileTypeError):
+            validate_extension("archive.zip")
 
     def test_rejects_spoofed_exe_renamed_to_pdf(self) -> None:
         with pytest.raises(UnsupportedFileTypeError):
             validate_extension_and_magic_bytes("fake.pdf", b"MZ\x90\x00\x03\x00\x00\x00")
 
-    def test_rejects_binary_disguised_as_txt(self) -> None:
+    def test_rejects_binary_and_image_headers_disguised_as_txt(self) -> None:
+        for spoof in (
+            b"\x00\x01\x02\x03" * 8,
+            b"GIF89a\x01\x00\x01\x00",
+            b"BM\x36\x00\x00\x00",
+            b"\x1f\x8b\x08\x00",
+            b"RIFF\x24\x00\x00\x00WEBP",
+        ):
+            with pytest.raises(UnsupportedFileTypeError):
+                validate_extension_and_magic_bytes("spoof.txt", spoof)
+
+    def test_truncated_bengali_utf8_at_sniff_boundary_is_accepted(self) -> None:
+        # Construct a header ending in the first 2 bytes of a 3-byte Bengali codepoint.
+        split_header = b"a" * (MAX_HEADER_SNIFF_BYTES - 2) + "ক".encode()[:2]
+        assert len(split_header) == MAX_HEADER_SNIFF_BYTES
+        doc_type, mime = validate_extension_and_magic_bytes(
+            "bangla.md", split_header, is_truncated=True
+        )
+        assert doc_type == "markdown"
+        assert mime == "text/plain; charset=utf-8"
+
+        # Untruncated invalid trailing UTF-8 must still fail closed.
         with pytest.raises(UnsupportedFileTypeError):
-            validate_extension_and_magic_bytes("binary.txt", b"\x00\x01\x02\x03" * 8)
+            validate_extension_and_magic_bytes("bangla.md", split_header, is_truncated=False)
+
+    def test_invalid_utf8_in_middle_of_truncated_text_rejected(self) -> None:
+        bad = b"hello\xffworld" + b"a" * MAX_HEADER_SNIFF_BYTES
+        with pytest.raises(UnsupportedFileTypeError):
+            validate_extension_and_magic_bytes("bad.txt", bad, is_truncated=True)
 
     def test_sniff_bytes_constant_is_small(self) -> None:
         assert MAX_HEADER_SNIFF_BYTES <= 8192
 
 
-class TestLimits:
-    def test_rejects_oversized_file(self) -> None:
+class TestLimitsAndStreaming:
+    def test_rejects_zero_and_oversized_file(self) -> None:
+        with pytest.raises(UnsupportedFileTypeError):
+            validate_size_limit(0, max_upload_size_mb=50)
         with pytest.raises(FileTooLargeError):
             validate_size_limit(51 * 1024 * 1024, max_upload_size_mb=50)
 
@@ -129,6 +191,20 @@ class TestLimits:
     def test_accepts_batch_at_limit(self) -> None:
         validate_batch_count(10, max_files_per_batch=10)
 
+    @pytest.mark.asyncio
+    async def test_stream_to_temp_file_rejects_oversized_and_unlinks(self) -> None:
+        async def _big_stream() -> AsyncIterator[bytes]:
+            chunk = b"x" * 256_000
+            for _ in range(5):  # 1.28 MB > 1 MB cap
+                yield chunk
+
+        temp_dir = Path(tempfile.gettempdir())
+        before = set(await asyncio.to_thread(lambda: list(temp_dir.glob("provena-upload-*"))))
+        with pytest.raises(FileTooLargeError):
+            await stream_to_temp_file(_big_stream(), max_upload_size_mb=1)
+        after = set(await asyncio.to_thread(lambda: list(temp_dir.glob("provena-upload-*"))))
+        assert after == before
+
 
 class TestProbePdfIntegrity:
     @pytest.mark.asyncio
@@ -138,16 +214,19 @@ class TestProbePdfIntegrity:
         sem = asyncio.Semaphore(1)
         page_count = await probe_pdf_integrity(pdf_path, semaphore=sem)
         assert page_count == 1
-        # Semaphore must be released after probe completes.
         assert not sem.locked()
 
     @pytest.mark.asyncio
-    async def test_corrupt_pdf_rejected_with_encrypted_or_corrupted_error(
+    async def test_corrupt_and_encrypted_pdfs_rejected_and_release_semaphore(
         self, tmp_path: Path
     ) -> None:
-        pdf_path = tmp_path / "corrupt.pdf"
-        pdf_path.write_bytes(b"%PDF-1.4\nnot a real pdf structure at all")
         sem = asyncio.Semaphore(1)
-        with pytest.raises(EncryptedOrCorruptedFileError):
-            await probe_pdf_integrity(pdf_path, semaphore=sem)
-        assert not sem.locked()
+        for name, content in (
+            ("corrupt.pdf", b"%PDF-1.4\nnot a real pdf structure at all"),
+            ("encrypted.pdf", ENCRYPTED_PDF),
+        ):
+            pdf_path = tmp_path / name
+            pdf_path.write_bytes(content)
+            with pytest.raises(EncryptedOrCorruptedFileError):
+                await probe_pdf_integrity(pdf_path, semaphore=sem)
+            assert not sem.locked()

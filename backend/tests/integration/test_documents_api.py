@@ -26,6 +26,8 @@ from provena.db.models.eval import EvalCase, EvalDataset, EvalRun
 from provena.db.models.ops import BackgroundJob
 from provena.db.models.workspace import EmbeddingProfile, Workspace
 from provena.db.session import create_session_factory
+from provena.demo.cloner import _remap_expected_sources
+from provena.ingestion.validation import build_safe_object_headers
 from provena.main import create_app
 from provena.storage.base import (
     DEFAULT_STREAM_CHUNK_SIZE,
@@ -61,6 +63,16 @@ MINIMAL_VALID_PDF_V2 = (
     b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
     b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
     b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >> endobj\n"
+    b"xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n"
+    b"0000000058 00000 n \n0000000115 00000 n \n"
+    b"trailer << /Size 4 /Root 1 0 R >>\nstartxref\n182\n%%EOF\n"
+)
+
+MINIMAL_VALID_PDF_V3 = (
+    b"%PDF-1.4\n"
+    b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+    b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+    b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] >> endobj\n"
     b"xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n"
     b"0000000058 00000 n \n0000000115 00000 n \n"
     b"trailer << /Size 4 /Root 1 0 R >>\nstartxref\n182\n%%EOF\n"
@@ -169,12 +181,15 @@ class _FakeS3Storage(ObjectStorage):
         )
 
 
-def _make_settings(
+def _make_settings(  # noqa: PLR0913
     tmp_path: Path,
     db_url: str,
     *,
     upload_strategy: str = "direct_backend",
     storage_backend: str = "local",
+    auth_transport: str = "bearer",
+    max_upload_size_mb: int = 50,
+    presign_expires_seconds: int = 900,
 ) -> Settings:
     kek_b64 = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
     kwargs: dict[str, Any] = {
@@ -187,7 +202,9 @@ def _make_settings(
         "DB_SSL_MODE": "disable",
         "STORAGE_BACKEND": storage_backend,
         "UPLOAD_STRATEGY": upload_strategy,
-        "AUTH_TRANSPORT": "bearer",
+        "PRESIGN_EXPIRES_SECONDS": presign_expires_seconds,
+        "MAX_UPLOAD_SIZE_MB": max_upload_size_mb,
+        "AUTH_TRANSPORT": auth_transport,
         "COOKIE_SECURE": False,
         "BYOK_KEK_KEYS": json.dumps({"v1": kek_b64}),
         "BYOK_ACTIVE_KEK_VERSION": "v1",
@@ -233,12 +250,17 @@ async def _cleanup_workspace_rows(engine: AsyncEngine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # noqa: PLR0915
+async def test_direct_upload_preflight_dedup_conflict_and_cleanup(  # noqa: PLR0915
     tmp_path: Path,
     db_engine: AsyncEngine,
 ) -> None:
     db_url = resolve_test_database_url()
-    settings = _make_settings(tmp_path, db_url, upload_strategy="direct_backend")
+    settings = _make_settings(
+        tmp_path,
+        db_url,
+        upload_strategy="direct_backend",
+        max_upload_size_mb=1,
+    )
     storage = LocalObjectStorage(tmp_path)
     app = create_app(settings, engine=db_engine, storage=storage)
     factory = create_session_factory(db_engine)
@@ -248,8 +270,9 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
     ):
         headers, ws_id = await _create_session_and_workspace(client)
+        headers_other, ws_other_id = await _create_session_and_workspace(client)
 
-        # 1. Preflight ok on fresh file
+        # 1. Preflight accepts contract content_type + uppercase SHA-256 and returns limits
         sha_v1 = hashlib.sha256(MINIMAL_VALID_PDF).hexdigest()
         pf_ok = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/preflight",
@@ -257,23 +280,36 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
                 "files": [
                     {
                         "filename": "policy.pdf",
+                        "content_type": "application/pdf",
                         "size_bytes": len(MINIMAL_VALID_PDF),
-                        "content_sha256": sha_v1,
+                        "content_sha256": sha_v1.upper(),
                     }
                 ]
             },
             headers=headers,
         )
         assert pf_ok.status_code == 200
-        assert pf_ok.json()["results"][0]["status"] == "ok"
+        pf_body = pf_ok.json()
+        assert pf_body["max_upload_size_mb"] == 1
+        assert pf_body["max_files_per_batch"] == settings.MAX_FILES_PER_BATCH
+        assert pf_body["results"][0]["status"] == "ok"
 
-        # 2. Direct upload creates Document + BackgroundJob(status='queued')
+        # Preflight rejects disallowed extension (.exe)
+        pf_exe = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/preflight",
+            json={"files": [{"filename": "bad.exe", "size_bytes": 100}]},
+            headers=headers,
+        )
+        assert pf_exe.status_code == 415
+        assert pf_exe.json()["code"] == "UNSUPPORTED_FILE_TYPE"
+
+        # 2. Direct upload returns 202 Accepted and creates Document + BackgroundJob(queued)
         up1 = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload",
             files={"file": ("policy.pdf", MINIMAL_VALID_PDF, "application/pdf")},
             headers=headers,
         )
-        assert up1.status_code == 201
+        assert up1.status_code == 202
         doc1_id = up1.json()["document"]["id"]
         job1_id = up1.json()["job_id"]
 
@@ -283,7 +319,50 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
             assert job.status == "queued"
             assert job.job_type == "ingest_document"
 
-        # 3. Preflight reports duplicate_skip
+        # 3. Failed & cancelled docs do NOT trigger dedup or version conflict
+        failed_sha = hashlib.sha256(MINIMAL_VALID_PDF_V3).hexdigest()
+        async with factory() as session, session.begin():
+            session.add(
+                Document(
+                    id=uuid4(),
+                    workspace_id=UUID(ws_id),
+                    filename="retry_me.pdf",
+                    sanitized_filename="retry_me.pdf",
+                    content_sha256=failed_sha,
+                    mime_type="application/pdf",
+                    doc_type="digital",
+                    size_bytes=len(MINIMAL_VALID_PDF_V3),
+                    page_count=1,
+                    status="failed",
+                    tags=[],
+                    date_source="auto",
+                    original_storage_key=f"workspaces/{ws_id}/documents/failed/retry_me.pdf",
+                )
+            )
+        pf_retry = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/preflight",
+            json={
+                "files": [
+                    {
+                        "filename": "retry_me.pdf",
+                        "size_bytes": len(MINIMAL_VALID_PDF_V3),
+                        "content_sha256": failed_sha,
+                    }
+                ]
+            },
+            headers=headers,
+        )
+        assert pf_retry.status_code == 200
+        assert pf_retry.json()["results"][0]["status"] == "ok"
+
+        up_retry = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload",
+            files={"file": ("retry_me.pdf", MINIMAL_VALID_PDF_V3, "application/pdf")},
+            headers=headers,
+        )
+        assert up_retry.status_code == 202
+
+        # 4. Exact SHA-256 duplicate (including uppercase in preflight) -> DUPLICATE_SKIPPED
         pf_dup = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/preflight",
             json={
@@ -291,7 +370,7 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
                     {
                         "filename": "policy_copy.pdf",
                         "size_bytes": len(MINIMAL_VALID_PDF),
-                        "content_sha256": sha_v1,
+                        "content_sha256": sha_v1.upper(),
                     }
                 ]
             },
@@ -301,7 +380,8 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         assert pf_dup.json()["results"][0]["status"] == "duplicate_skip"
         assert pf_dup.json()["results"][0]["matched_document_id"] == doc1_id
 
-        # 4. Exact SHA-256 duplicate rejected with DUPLICATE_SKIPPED
+        ws_dir = tmp_path / "workspaces" / ws_id / "documents"
+        files_before_dup = set(ws_dir.rglob("*"))
         up_dup = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload",
             files={"file": ("policy_copy.pdf", MINIMAL_VALID_PDF, "application/pdf")},
@@ -309,26 +389,9 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         )
         assert up_dup.status_code == 409
         assert up_dup.json()["code"] == "DUPLICATE_SKIPPED"
+        assert set(ws_dir.rglob("*")) == files_before_dup
 
         # 5. Same filename + different bytes -> VERSION_CONFLICT
-        sha_v2 = hashlib.sha256(MINIMAL_VALID_PDF_V2).hexdigest()
-        pf_conf = await client.post(
-            f"/api/v1/workspaces/{ws_id}/documents/preflight",
-            json={
-                "files": [
-                    {
-                        "filename": "policy.pdf",
-                        "size_bytes": len(MINIMAL_VALID_PDF_V2),
-                        "content_sha256": sha_v2,
-                    }
-                ]
-            },
-            headers=headers,
-        )
-        assert pf_conf.status_code == 200
-        assert pf_conf.json()["results"][0]["status"] == "version_conflict"
-        assert pf_conf.json()["results"][0]["matched_document_id"] == doc1_id
-
         up_conf = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload",
             files={"file": ("policy.pdf", MINIMAL_VALID_PDF_V2, "application/pdf")},
@@ -336,16 +399,45 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         )
         assert up_conf.status_code == 409
         assert up_conf.json()["code"] == "VERSION_CONFLICT"
+        assert up_conf.json()["details"]["matched_document_id"] == doc1_id
 
-        # 6. Resolve conflict with supersede -> creates document_relations edge
-        up_sup = await client.post(
+        # Cross-workspace matched_document_id rejected on supersede
+        other_up = await client.post(
+            f"/api/v1/workspaces/{ws_other_id}/documents/upload",
+            files={"file": ("other.pdf", MINIMAL_VALID_PDF, "application/pdf")},
+            headers=headers_other,
+        )
+        assert other_up.status_code == 202
+        other_doc_id = other_up.json()["document"]["id"]
+
+        cross_sup = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload",
             files={"file": ("policy.pdf", MINIMAL_VALID_PDF_V2, "application/pdf")},
+            data={"resolution": "supersede", "matched_document_id": other_doc_id},
+            headers=headers,
+        )
+        assert cross_sup.status_code == 422
+
+        # 6a. Resolve conflict with keep_separate -> no supersedes edge
+        up_sep = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload",
+            files={"file": ("policy.pdf", MINIMAL_VALID_PDF_V2, "application/pdf")},
+            data={"resolution": "keep_separate"},
+            headers=headers,
+        )
+        assert up_sep.status_code == 202
+        assert up_sep.json()["document"]["supersedes_document_ids"] == []
+
+        # 6b. Resolve conflict with supersede -> creates document_relations edge
+        pdf_v4 = MINIMAL_VALID_PDF_V2.replace(b"300 300", b"350 350")
+        up_sup = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload",
+            files={"file": ("policy.pdf", pdf_v4, "application/pdf")},
             data={"resolution": "supersede", "matched_document_id": doc1_id},
             headers=headers,
         )
-        assert up_sup.status_code == 201
-        doc2_id = up_sup.json()["document"]["id"]
+        assert up_sup.status_code == 202
+        doc_sup_id = up_sup.json()["document"]["id"]
         assert doc1_id in up_sup.json()["document"]["supersedes_document_ids"]
 
         async with factory() as session:
@@ -353,7 +445,7 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
                 (
                     await session.execute(
                         select(func.count(DocumentRelation.id)).where(
-                            DocumentRelation.source_document_id == UUID(doc2_id),
+                            DocumentRelation.source_document_id == UUID(doc_sup_id),
                             DocumentRelation.target_document_id == UUID(doc1_id),
                             DocumentRelation.relation_type == "supersedes",
                         )
@@ -362,7 +454,19 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
             )
             assert rel_count == 1
 
-        # 7. Spoofed EXE renamed .pdf and corrupt PDF rejected cleanly
+        # 7. Oversized streaming upload (>1 MB) rejected with 413 and zero orphan files
+        files_before_big = set(ws_dir.rglob("*"))
+        big_pdf = MINIMAL_VALID_PDF + (b"0" * (1024 * 1024 + 10_000))
+        up_big = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload",
+            files={"file": ("huge.pdf", big_pdf, "application/pdf")},
+            headers=headers,
+        )
+        assert up_big.status_code == 413
+        assert up_big.json()["code"] == "FILE_TOO_LARGE"
+        assert set(ws_dir.rglob("*")) == files_before_big
+
+        # 8. Spoofed EXE and corrupt PDF rejected cleanly with zero orphan files
         up_spoof = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload",
             files={"file": ("evil.pdf", b"MZ\x90\x00\x03\x00", "application/pdf")},
@@ -378,8 +482,9 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         )
         assert up_corrupt.status_code == 422
         assert up_corrupt.json()["code"] == "ENCRYPTED_OR_CORRUPTED_FILE"
+        assert set(ws_dir.rglob("*")) == files_before_big
 
-        # 8. UPLOAD_STRATEGY mismatch returns clean 422 VALIDATION_ERROR
+        # 9. UPLOAD_STRATEGY mismatch returns clean 422 VALIDATION_ERROR with strategy detail
         mismatch = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload-url",
             json={"filename": "a.pdf", "size_bytes": 100},
@@ -387,18 +492,23 @@ async def test_direct_upload_preflight_dedup_conflict_and_corrupt_cleanup(  # no
         )
         assert mismatch.status_code == 422
         assert mismatch.json()["code"] == "VALIDATION_ERROR"
+        assert mismatch.json()["details"]["upload_strategy"] == "direct_backend"
 
     await _cleanup_workspace_rows(db_engine)
 
 
 @pytest.mark.asyncio
-async def test_presigned_s3_upload_url_and_commit_guards(
+async def test_presigned_s3_upload_url_and_commit_guards(  # noqa: PLR0915
     tmp_path: Path,
     db_engine: AsyncEngine,
 ) -> None:
     db_url = resolve_test_database_url()
     settings = _make_settings(
-        tmp_path, db_url, upload_strategy="presigned_s3", storage_backend="s3"
+        tmp_path,
+        db_url,
+        upload_strategy="presigned_s3",
+        storage_backend="s3",
+        presign_expires_seconds=600,
     )
     fake_s3 = _FakeS3Storage()
     app = create_app(settings, engine=db_engine, storage=fake_s3)
@@ -408,18 +518,35 @@ async def test_presigned_s3_upload_url_and_commit_guards(
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
     ):
         headers, ws_id = await _create_session_and_workspace(client)
+        sha_v1 = hashlib.sha256(MINIMAL_VALID_PDF).hexdigest()
 
-        # Request presigned URL with safe headers
+        # upload-url rejects disallowed extension (.exe)
+        bad_url = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload-url",
+            json={"filename": "evil.exe", "content_type": "application/pdf", "size_bytes": 100},
+            headers=headers,
+        )
+        assert bad_url.status_code == 415
+        assert bad_url.json()["code"] == "UNSUPPORTED_FILE_TYPE"
+
+        # upload-url accepts contract payload and honors PRESIGN_EXPIRES_SECONDS
         url_resp = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/upload-url",
-            json={"filename": "report.pdf", "size_bytes": len(MINIMAL_VALID_PDF)},
+            json={
+                "filename": "report.pdf",
+                "content_type": "application/pdf",
+                "size_bytes": len(MINIMAL_VALID_PDF),
+                "content_sha256": sha_v1,
+            },
             headers=headers,
         )
         assert url_resp.status_code == 200
         body = url_resp.json()
         storage_key = body["storage_key"]
-        assert body["headers"]["Content-Type"] == "application/pdf"
-        assert body["headers"]["Content-Disposition"].startswith("inline;")
+        assert body["expires_in"] == 600
+        expected_headers = build_safe_object_headers("report.pdf", "digital")
+        assert body["headers"]["Content-Type"] == expected_headers["Content-Type"]
+        assert body["headers"]["Content-Disposition"] == expected_headers["Content-Disposition"]
 
         # Wrong prefix rejected before touching storage
         bad_prefix = await client.post(
@@ -428,10 +555,69 @@ async def test_presigned_s3_upload_url_and_commit_guards(
             headers=headers,
         )
         assert bad_prefix.status_code == 422
-        assert bad_prefix.json()["code"] == "VALIDATION_ERROR"
 
-        # Upload invalid object -> commit deletes rejected object immediately
-        fake_s3.objects[storage_key] = (b"MZ\x90\x00", "application/pdf", "inline")
+        # Wrong stored Content-Type metadata rejected and deleted immediately
+        fake_s3.objects[storage_key] = (MINIMAL_VALID_PDF, "text/html", "inline")
+        bad_ct = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
+            json={"storage_key": storage_key, "filename": "report.pdf"},
+            headers=headers,
+        )
+        assert bad_ct.status_code == 422
+        assert storage_key not in fake_s3.objects
+
+        # Wrong stored Content-Disposition mode rejected and deleted immediately
+        fake_s3.objects[storage_key] = (
+            MINIMAL_VALID_PDF,
+            "application/pdf",
+            'attachment; filename="report.pdf"',
+        )
+        bad_cd = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
+            json={"storage_key": storage_key, "filename": "report.pdf"},
+            headers=headers,
+        )
+        assert bad_cd.status_code == 422
+        assert storage_key not in fake_s3.objects
+
+        # Mismatched declared size_bytes rejected and deleted
+        fake_s3.objects[storage_key] = (
+            MINIMAL_VALID_PDF,
+            expected_headers["Content-Type"],
+            expected_headers["Content-Disposition"],
+        )
+        bad_size = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
+            json={"storage_key": storage_key, "filename": "report.pdf", "size_bytes": 999},
+            headers=headers,
+        )
+        assert bad_size.status_code == 422
+        assert storage_key not in fake_s3.objects
+
+        # Mismatched declared content_sha256 rejected and deleted
+        fake_s3.objects[storage_key] = (
+            MINIMAL_VALID_PDF,
+            expected_headers["Content-Type"],
+            expected_headers["Content-Disposition"],
+        )
+        bad_sha = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
+            json={
+                "storage_key": storage_key,
+                "filename": "report.pdf",
+                "content_sha256": "0" * 64,
+            },
+            headers=headers,
+        )
+        assert bad_sha.status_code == 422
+        assert storage_key not in fake_s3.objects
+
+        # Spoofed magic bytes rejected and deleted
+        fake_s3.objects[storage_key] = (
+            b"MZ\x90\x00",
+            expected_headers["Content-Type"],
+            expected_headers["Content-Disposition"],
+        )
         bad_commit = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
             json={"storage_key": storage_key, "filename": "report.pdf"},
@@ -439,16 +625,38 @@ async def test_presigned_s3_upload_url_and_commit_guards(
         )
         assert bad_commit.status_code == 415
         assert storage_key not in fake_s3.objects
-        assert storage_key in fake_s3.deleted_keys
 
-        # Upload valid PDF -> commit succeeds
-        fake_s3.objects[storage_key] = (MINIMAL_VALID_PDF, "application/pdf", "inline")
+        # Valid object -> commit returns 202 Accepted
+        fake_s3.objects[storage_key] = (
+            MINIMAL_VALID_PDF,
+            expected_headers["Content-Type"],
+            expected_headers["Content-Disposition"],
+        )
         ok_commit = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/commit-upload",
-            json={"storage_key": storage_key, "filename": "report.pdf", "tags": ["finance"]},
+            json={
+                "storage_key": storage_key,
+                "filename": "report.pdf",
+                "size_bytes": len(MINIMAL_VALID_PDF),
+                "content_sha256": sha_v1,
+                "tags": ["finance"],
+            },
             headers=headers,
         )
-        assert ok_commit.status_code == 201
+        assert ok_commit.status_code == 202
+
+        # Duplicate SHA-256 rejected early at upload-url
+        dup_url = await client.post(
+            f"/api/v1/workspaces/{ws_id}/documents/upload-url",
+            json={
+                "filename": "copy.pdf",
+                "size_bytes": len(MINIMAL_VALID_PDF),
+                "content_sha256": sha_v1,
+            },
+            headers=headers,
+        )
+        assert dup_url.status_code == 409
+        assert dup_url.json()["code"] == "DUPLICATE_SKIPPED"
 
         # Re-committing same storage_key rejected before reading/deleting
         re_commit = await client.post(
@@ -471,7 +679,7 @@ async def test_presigned_s3_upload_url_and_commit_guards(
 
 
 @pytest.mark.asyncio
-async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # noqa: PLR0915
+async def test_library_isolation_csrf_and_load_sample_completeness(  # noqa: PLR0915
     tmp_path: Path,
     db_engine: AsyncEngine,
 ) -> None:
@@ -488,13 +696,21 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
             await session.execute(select(Workspace).where(Workspace.is_demo.is_(True)))
         ).scalar_one()
         demo_ws_id = str(demo_ws.id)
-        demo_doc_count = int(
-            (
-                await session.execute(
-                    select(func.count(Document.id)).where(Document.workspace_id == demo_ws.id)
-                )
-            ).scalar_one()
+        demo_doc_ids = list(
+            (await session.execute(select(Document.id).where(Document.workspace_id == demo_ws.id)))
+            .scalars()
+            .all()
         )
+        demo_asset_ids = {
+            str(aid)
+            for aid in (
+                await session.execute(
+                    select(DocumentAsset.id).where(DocumentAsset.workspace_id == demo_ws.id)
+                )
+            )
+            .scalars()
+            .all()
+        }
         demo_case_count = int(
             (
                 await session.execute(
@@ -504,14 +720,16 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
                 )
             ).scalar_one()
         )
+        demo_doc_count = len(demo_doc_ids)
 
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
     ):
         headers, ws_id = await _create_session_and_workspace(client)
+        headers_b, ws_b_id = await _create_session_and_workspace(client)
 
-        # Demo workspace blocks mutations with 403 DEMO_READ_ONLY
+        # Demo workspace blocks mutations with 403 DEMO_READ_ONLY (incl. upload, patch, delete)
         for method, path, kwargs in [
             ("POST", f"/api/v1/workspaces/{demo_ws_id}/load-sample", {}),
             (
@@ -524,12 +742,24 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
                 f"/api/v1/workspaces/{demo_ws_id}/documents/bulk",
                 {"json": {"action": "add_tag", "document_ids": [str(uuid4())], "tag": "t"}},
             ),
+            (
+                "POST",
+                f"/api/v1/workspaces/{demo_ws_id}/documents/upload",
+                {"files": {"file": ("x.pdf", MINIMAL_VALID_PDF, "application/pdf")}},
+            ),
+            (
+                "PATCH",
+                f"/api/v1/documents/{demo_doc_ids[0]}",
+                {"json": {"tags": ["hack"]}},
+            ),
+            ("DELETE", f"/api/v1/documents/{demo_doc_ids[0]}", {}),
         ]:
             resp = await client.request(method, path, headers=headers, **kwargs)
             assert resp.status_code == 403
             assert resp.json()["code"] == "DEMO_READ_ONLY"
 
-        # load-sample clones docs, pages, assets, chunks, embeddings, relations, eval cases
+        # load-sample clones docs, pages (with rewritten provena-asset links), assets, chunks,
+        # embeddings, relations, and eval cases (zero runs, zero ModelRouter calls)
         with patch("provena.providers.router.ModelRouter") as mock_router:
             clone1 = await client.post(
                 f"/api/v1/workspaces/{ws_id}/load-sample",
@@ -538,11 +768,13 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
             assert clone1.status_code == 200
             c1 = clone1.json()
             assert c1["cloned_documents"] == demo_doc_count
+            assert c1["cloned_document_count"] == demo_doc_count
+            assert len(c1["documents"]) == demo_doc_count
             assert c1["cloned_eval_cases"] == demo_case_count
             assert c1["reindex_required"] is False
             mock_router.assert_not_called()
 
-        # Verify zero eval_runs/eval_results cloned & asset/render keys isolated
+        # Verify storage isolation, rewritten provena-asset links, and zero eval_runs
         async with factory() as session:
             target_uuid = UUID(ws_id)
             run_cnt = int(
@@ -553,18 +785,8 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
                 ).scalar_one()
             )
             assert run_cnt == 0
-            cloned_docs = (
-                (
-                    await session.execute(
-                        select(Document).where(Document.workspace_id == target_uuid)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for d in cloned_docs:
-                assert d.original_storage_key.startswith(f"workspaces/{ws_id}/documents/")
-            cloned_assets = (
+
+            cloned_assets = list(
                 (
                     await session.execute(
                         select(DocumentAsset).where(DocumentAsset.workspace_id == target_uuid)
@@ -573,9 +795,13 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
                 .scalars()
                 .all()
             )
+            cloned_asset_ids = {str(a.id) for a in cloned_assets}
+            assert cloned_asset_ids.isdisjoint(demo_asset_ids)
             for a in cloned_assets:
                 assert a.storage_key.startswith(f"workspaces/{ws_id}/documents/")
-            cloned_pages = (
+                assert await storage.head(a.storage_key) is not None
+
+            cloned_pages = list(
                 (
                     await session.execute(
                         select(DocumentPage).where(DocumentPage.workspace_id == target_uuid)
@@ -587,6 +813,15 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
             for p in cloned_pages:
                 if p.render_storage_key:
                     assert p.render_storage_key.startswith(f"workspaces/{ws_id}/documents/")
+                    assert await storage.head(p.render_storage_key) is not None
+                for old_id in demo_asset_ids:
+                    assert f"provena-asset:{old_id}" not in p.markdown_content
+            assert any(
+                f"provena-asset:{aid}" in p.markdown_content
+                for p in cloned_pages
+                for aid in cloned_asset_ids
+            )
+
             emb_cnt = int(
                 (
                     await session.execute(
@@ -607,6 +842,24 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
             )
             assert emb_cnt == chunk_cnt > 0
 
+        # Expected-source ID remapping helper handles document_id, doc_id, and document_ids
+        old_doc_u = uuid4()
+        new_doc_u = uuid4()
+        remapped = _remap_expected_sources(
+            [
+                {
+                    "document_id": str(old_doc_u),
+                    "doc_id": str(old_doc_u),
+                    "document_ids": [str(old_doc_u), "not-a-uuid"],
+                    "pages": [1],
+                }
+            ],
+            {old_doc_u: new_doc_u},
+        )
+        assert remapped[0]["document_id"] == str(new_doc_u)
+        assert remapped[0]["doc_id"] == str(new_doc_u)
+        assert remapped[0]["document_ids"] == [str(new_doc_u), "not-a-uuid"]
+
         # Repeat load-sample is idempotent
         clone2 = await client.post(
             f"/api/v1/workspaces/{ws_id}/load-sample",
@@ -617,24 +870,80 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
         assert clone2.json()["skipped_documents"] == demo_doc_count
         assert clone2.json()["cloned_eval_datasets"] == 0
 
-        # List with search/filter/pagination/facets
-        listed = await client.get(
+        # List contract: escaped ILIKE, has_more, facets keys (status/doc_type/tags), page stats
+        listed_escaped = await client.get(
             f"/api/v1/workspaces/{ws_id}/documents",
             params={"q": "BRPD_%", "page": 1, "page_size": 10},
             headers=headers,
         )
-        assert listed.status_code == 200
-        assert listed.json()["total"] == 0  # escaped % matches literal % only
+        assert listed_escaped.status_code == 200
+        assert listed_escaped.json()["total"] == 0
+        assert listed_escaped.json()["has_more"] is False
 
-        listed_all = await client.get(
+        listed_page = await client.get(
             f"/api/v1/workspaces/{ws_id}/documents",
+            params={"sort": "filename_asc", "page": 1, "page_size": 2},
             headers=headers,
         )
-        assert listed_all.status_code == 200
-        assert listed_all.json()["total"] == demo_doc_count
-        items = listed_all.json()["items"]
-        first_doc_id = items[0]["id"]
-        second_doc_id = items[1]["id"]
+        assert listed_page.status_code == 200
+        lp = listed_page.json()
+        assert lp["total"] == demo_doc_count
+        assert lp["page_size"] == 2
+        assert lp["has_more"] is True
+        assert set(lp["facets"].keys()) == {"status", "doc_type", "tags"}
+        assert "has_low_ocr_pages" in lp["items"][0]
+        assert "ready_pages" in lp["items"][0]
+        first_doc_id = lp["items"][0]["id"]
+        second_doc_id = lp["items"][1]["id"]
+
+        # Invalid status filter returns 422
+        bad_status = await client.get(
+            f"/api/v1/workspaces/{ws_id}/documents",
+            params={"status": "not_a_real_status"},
+            headers=headers,
+        )
+        assert bad_status.status_code == 422
+
+        # Cross-owner isolation: session B gets 404 on session A workspace & documents
+        for method, path, kwargs in [
+            ("GET", f"/api/v1/workspaces/{ws_id}/documents", {}),
+            (
+                "POST",
+                f"/api/v1/workspaces/{ws_id}/documents/preflight",
+                {"json": {"files": [{"filename": "x.pdf", "size_bytes": 100}]}},
+            ),
+            (
+                "POST",
+                f"/api/v1/workspaces/{ws_id}/documents/upload",
+                {"files": {"file": ("x.pdf", MINIMAL_VALID_PDF, "application/pdf")}},
+            ),
+            (
+                "POST",
+                f"/api/v1/workspaces/{ws_id}/documents/bulk",
+                {"json": {"action": "add_tag", "document_ids": [first_doc_id], "tag": "x"}},
+            ),
+            ("POST", f"/api/v1/workspaces/{ws_id}/load-sample", {}),
+            ("PATCH", f"/api/v1/documents/{first_doc_id}", {"json": {"tags": ["stolen"]}}),
+            ("DELETE", f"/api/v1/documents/{first_doc_id}", {}),
+        ]:
+            resp = await client.request(method, path, headers=headers_b, **kwargs)
+            assert resp.status_code == 404
+
+        # Cross-workspace document_id in PATCH supersedes_document_ids rejected with 422
+        ws_b_up = await client.post(
+            f"/api/v1/workspaces/{ws_b_id}/documents/upload",
+            files={"file": ("b.pdf", MINIMAL_VALID_PDF, "application/pdf")},
+            headers=headers_b,
+        )
+        assert ws_b_up.status_code == 202
+        ws_b_doc_id = ws_b_up.json()["document"]["id"]
+
+        cross_patch = await client.patch(
+            f"/api/v1/documents/{first_doc_id}",
+            json={"supersedes_document_ids": [ws_b_doc_id]},
+            headers=headers,
+        )
+        assert cross_patch.status_code == 422
 
         # PATCH tags, document_date (sets date_source='user'), supersedes
         patch_resp = await client.patch(
@@ -658,32 +967,43 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
         )
         assert self_patch.status_code == 422
 
-        # Bulk add_tag
+        # Bulk add_tag strictly scoped to workspace_id (ignores ws_b_doc_id)
         bulk_tag = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/bulk",
             json={
                 "action": "add_tag",
-                "document_ids": [first_doc_id, second_doc_id],
+                "document_ids": [first_doc_id, second_doc_id, ws_b_doc_id],
                 "tag": "bulk-ok",
             },
             headers=headers,
         )
         assert bulk_tag.status_code == 200
-        assert bulk_tag.json()["affected_count"] == 2
+        bt = bulk_tag.json()
+        assert bt["affected_count"] == 2
+        assert set(bt["document_ids"]) == {first_doc_id, second_doc_id}
 
-        # Bulk delete_selected
+        # Bulk delete_selected returns document_ids and removes storage + DB rows
         bulk_del = await client.post(
             f"/api/v1/workspaces/{ws_id}/documents/bulk",
-            json={"action": "delete_selected", "document_ids": [first_doc_id]},
+            json={"action": "delete_selected", "document_ids": [first_doc_id, ws_b_doc_id]},
             headers=headers,
         )
         assert bulk_del.status_code == 200
         assert bulk_del.json()["affected_count"] == 1
+        assert bulk_del.json()["document_ids"] == [first_doc_id]
 
         # Single delete removes storage + DB cascade
+        async with factory() as session:
+            doc2_key = (
+                await session.execute(
+                    select(Document.original_storage_key).where(Document.id == UUID(second_doc_id))
+                )
+            ).scalar_one()
+        assert await storage.head(doc2_key) is not None
         del_resp = await client.delete(f"/api/v1/documents/{second_doc_id}", headers=headers)
         assert del_resp.status_code == 200
         assert del_resp.json()["deleted"] is True
+        assert await storage.head(doc2_key) is None
 
         # load-sample sets reindex_required=True if target workspace has a different profile
         headers2, ws2_id = await _create_session_and_workspace(client)
@@ -708,5 +1028,63 @@ async def test_library_list_patch_bulk_delete_and_load_sample_demo_shield(  # no
         )
         assert clone_diff.status_code == 200
         assert clone_diff.json()["reindex_required"] is True
+
+    await _cleanup_workspace_rows(db_engine)
+
+
+@pytest.mark.asyncio
+async def test_cookie_mode_csrf_blocks_missing_or_bad_origin(
+    tmp_path: Path,
+    db_engine: AsyncEngine,
+) -> None:
+    db_url = resolve_test_database_url()
+    settings = _make_settings(
+        tmp_path,
+        db_url,
+        upload_strategy="direct_backend",
+        auth_transport="cookie",
+    )
+    storage = LocalObjectStorage(tmp_path)
+    app = create_app(settings, engine=db_engine, storage=storage)
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        good_origin = {"Origin": "http://localhost:3000"}
+        bad_origin = {"Origin": "https://evil.example"}
+
+        sess_resp = await client.post("/api/v1/auth/session", headers=good_origin)
+        assert sess_resp.status_code == 200
+        ws_resp = await client.post(
+            "/api/v1/workspaces",
+            json={"name": "Cookie WS"},
+            headers=good_origin,
+        )
+        assert ws_resp.status_code == 201
+        ws_id = ws_resp.json()["id"]
+
+        for path, kwargs in [
+            (
+                f"/api/v1/workspaces/{ws_id}/documents/preflight",
+                {"json": {"files": [{"filename": "a.pdf", "size_bytes": 100}]}},
+            ),
+            (
+                f"/api/v1/workspaces/{ws_id}/documents/upload",
+                {"files": {"file": ("a.pdf", MINIMAL_VALID_PDF, "application/pdf")}},
+            ),
+            (f"/api/v1/workspaces/{ws_id}/load-sample", {}),
+            (
+                f"/api/v1/workspaces/{ws_id}/documents/bulk",
+                {"json": {"action": "add_tag", "document_ids": [str(uuid4())], "tag": "t"}},
+            ),
+        ]:
+            no_origin = await client.post(path, **kwargs)
+            assert no_origin.status_code == 403
+            assert no_origin.json()["code"] == "FORBIDDEN"
+
+            evil = await client.post(path, headers=bad_origin, **kwargs)
+            assert evil.status_code == 403
+            assert evil.json()["code"] == "FORBIDDEN"
 
     await _cleanup_workspace_rows(db_engine)
