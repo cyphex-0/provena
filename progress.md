@@ -82,7 +82,7 @@
 | `Prompt 01` | `P01` | `[FOUNDATION]` | Monorepo Scaffolding, Tooling & Quality Gates | `DONE` | `dfc9ba3`, `cacfee8`, `549faa2` (+ Commit 4 `progress.md`) |
 | `Prompt 02` | `P02` | `[FOUNDATION]` | Dual-Environment Docker Compose, `docker-compose.memtest.yml` & Env Configuration Templates | `DONE` | `da774bf`, `cabce03`, `49260e7`, `4ea3c53` (+ Commit 5 `progress.md`) |
 | `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `DONE` | `c839372`, `081bf53` (+ Commit 3 `progress.md`) |
-| `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `PENDING` | — |
+| `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `DONE` | `42d3db2`, `de91365`, `72f9cd4`, `2aa2d1d`, `54790b3` (+ Commit 6 `progress.md`) |
 | `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `PENDING` | — |
 | `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `PENDING` | — |
 | `Prompt 07` | `P07` | `[BACKEND]` | BYOK Envelope Encryption, AAD `rebind_credential_owner`, Provider Settings API & Test Connection | `PENDING` | — |
@@ -458,3 +458,87 @@ Inline validation + spec-compliance sweep (uv run python -):
 3. **Offline Gate + Live CLI (`backend/scripts/verify_catalog.py`):** Enforce schema compliance, banned-slug check, required `verification_status`/`verified_at`, and embedding-dim/MRL check offline in `pytest`; keep live `/models` check warning-only for keyless providers in `P04` (mandatory `--strict` gate in `P12`, `P18`, `P33`).
 4. **Error Envelope Parity (`core/errors.py`):** Align typed exceptions 1:1 with `docs/master-api-contract.md §4.2` — all **24** verbatim machine codes, `Retry-After` HTTP header mirroring, sanitized `INTERNAL_ERROR` copy, and **`PROVIDER_AUTH_FAILED` mapped to HTTP `502`** (never `401`).
 5. **Fail-Closed Core Modules:** Reject `WEB_CONCURRENCY > 1` when `JOB_RUNNER_MODE=inprocess_db`, missing `ASSET_URL_SIGNING_KEY` when `STORAGE_BACKEND=local`, bad/short `BYOK_KEK_KEYS`, missing active KEK version, and invalid `SUPPORTED_INDEXED_EMBEDDING_DIMS`; warn on `DB_SSL_MODE=disable` in `production`; pin DNS IP & unwrap `::ffff:*` IPv4-mapped IPv6 + block redirects in `core/http_client.py`; preserve `BRPD-14`/`ERR_409_IDEMPOTENCY` and Bengali `\p{L}|\p{N}` in `core/normalization.py` and `core/text_validation.py`.
+
+---
+
+## Prompt 04 — P04 Core Config, Redacted Logging, Errors, SSRF HTTP & Catalog Gate
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[BACKEND]`
+- **Summary:** Implemented Track 1's foundational Python core modules under `backend/src/provena/core/`, populated the externalized December 2026 candidate provider and pricing catalogs (`backend/config/`), added the offline catalog gate and live `/models` verification CLI (`backend/scripts/verify_catalog.py`), and verified all invariants with TDD unit and `hypothesis` property-based tests (116 passed, zero `ruff`/`mypy` issues). Zero ORM models, Alembic migrations, FastAPI routes, storage adapters, auth services, `core/security.py`, or `frontend/` files were touched.
+
+### Exact Files Created / Modified
+- **Config, Catalogs, CLI & Dev Type Stubs (`42d3db2`):**
+  - `backend/src/provena/core/__init__.py` (0-byte empty package marker)
+  - `backend/src/provena/core/config.py` (`Settings` covering all 74 backend env vars from `implementation.md §4.2`, Draft 2020-12 JSON Schemas `PROVIDER_CATALOG_SCHEMA` & `PRICING_CATALOG_SCHEMA`, Pydantic catalog models, `validate_catalog_offline`, `load_provider_catalog`, `load_pricing_catalog`, `resolve_backend_path`, `load_settings`)
+  - `backend/config/provider_catalog.json` (replaced `P01` empty scaffold: 9 providers, 20 grounded December 2026 candidate models, 5 isolated embedding profiles, `default_routing`, `default_fallbacks`; zero banned slugs)
+  - `backend/config/pricing_catalog.json` (replaced `P01` empty scaffold: 20 `model_rates` + 6 `vision_page_rates`, all free-tier `0.0` USD)
+  - `backend/scripts/verify_catalog.py` (offline gate + live `/models` probe reading env directly with zero `.env`/`BYOK_KEK_KEYS` dependency, `--strict` flag, secret-redacted output)
+  - `backend/pyproject.toml`, `backend/uv.lock` (added dev-group `types-jsonschema==4.26.0.20261220` and `types-regex==2026.12.19.20261222` so `mypy --strict` verifies both without `ignore` comments)
+- **Redacted Logging & Error Envelope (`de91365`):**
+  - `backend/src/provena/core/logging.py` (`structlog` JSON processor attaching `request_id`/`workspace_id`/`job_id`/`provider_id`, ref-counted dynamic secret registry, `register_env_secrets` binary-KEK-safe base64 + hex registration with zero UTF-8 decode of raw AES bytes, `redact_text`, cycle/depth-safe recursive `redact_value`, `format_exc_info` executed **before** redaction)
+  - `backend/src/provena/core/errors.py` (`ErrorCode` StrEnum with all 24 verbatim machine codes matching `contracts/sse-events.schema.json`, `ERROR_HTTP_STATUS` with `PROVIDER_AUTH_FAILED -> 502` guarded against `401` override, `ErrorEnvelope`, `ProvenaError` + 24 typed subclasses incl. non-shadowing `ProvenaValidationError`, secret-scrubbed `serialize_error`, `error_response_from_exception`, `register_exception_handlers`)
+- **SSRF-Safe DNS-Pinned HTTP Transport (`72f9cd4`):**
+  - `backend/src/provena/core/http_client.py` (`validate_ip_address` unwrapping IPv4-mapped `::ffff:*`, deprecated `::/96`, 6to4, teredo, and NAT64 prefixes; `validate_outbound_url` enforcing HTTPS when `ALLOW_HTTP_CUSTOM_ENDPOINTS=false`, no userinfo/control chars, valid port; `resolve_and_validate_host` resolving once and failing closed on empty or mixed public/private DNS; `SSRFGuardedNetworkBackend` pinning DNS once, iterating validated IPs on TCP connect failure without re-resolving, and failing closed on `connect_unix_socket`; `SSRFGuardedTransport` preserving `Host`/SNI and blocking `301`/`302`/`303`/`307`/`308` redirects; `create_ssrf_safe_client` with `follow_redirects=False` and `trust_env=False`)
+- **Unicode Normalization & Prompt Validation (`2aa2d1d`):**
+  - `backend/src/provena/core/normalization.py` (`to_nfc`, `fold_bengali_numerals`, `normalize_text` preserving ZWJ/ZWNJ + codes, mathematically idempotent dual-token `normalize_for_search`, `extract_code_tokens`)
+  - `backend/src/provena/core/text_validation.py` (`regex` `[\p{L}\p{N}]` `has_meaningful_content`, `validate_prompt_text` with NFC + `max_chars` guard and contract UX copy)
+- **TDD Unit & Property-Based Tests (`54790b3`):**
+  - `backend/tests/__init__.py`, `backend/tests/unit/__init__.py`
+  - `backend/tests/unit/test_config.py`, `test_catalog.py`, `test_logging.py`, `test_errors.py`, `test_http_client.py`, `test_normalization.py`, `test_text_validation.py`
+- **Progress Log (Commit 6):**
+  - `progress.md` (updated `Prompt 04` tracker row + appended this section)
+
+### Catalog Schema Fields, Grounded Entries & Verification Warnings
+- **Providers (9):** `gemini`, `openrouter`, `groq`, `openai`, `anthropic`, `custom_openai`, `cloudflare_workers_ai`, `jina`, `cohere` — each carries `id`, `display_name`, `adapter_kind`, `base_url` (`null` for `custom_openai`), `models_path`, `auth_header_mode` (Gemini uses `x-goog-api-key` header, never `?key=` URL param), `auth_env_var`, optional `account_id_env_var`, `supports_byok`, `supports_system_key`, `supports_data_collection_deny`, `requires_custom_base_url`, `privacy_tier`, `privacy_notice`. Zero ungrounded OpenAI/Anthropic/Jina/Cohere model slugs invented.
+- **Models (20 grounded from `implementation.md §2.4`):** Every entry requires `verification_status` (`public_listed | account_verified | candidate_unverified`), `verified_at` key (ISO-8601 date required when status != `candidate_unverified`; `null` + `verification_note` for auth-gated/unchecked candidates), `model_kind`, `enabled`, `is_free_tier`, `supports_vision`, `supports_tools`, `supports_structured_output`, `supports_thought_signature`, `thinking_param_mode`, `max_request_tokens`, `tpm_limit`, `privacy_tier`, `privacy_notice`.
+  - **5 Gemini (`candidate_unverified`, `verified_at: null`):** `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash` (reserved ~20 RPD fallback), `gemini-embedding-001`, `gemini-embedding-2`.
+  - **11 OpenRouter `:free` (`public_listed`, `verified_at: "2026-12-21"`):** all 9 chat/VL + 2 embed slugs listed in `§2.4`.
+  - **3 Groq (`public_listed`, `verified_at: "2026-12-21"`):** `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (`is_preview: true`, max 3 imgs/req, 2048 tok/img, 8K TPM cap).
+  - **1 Cloudflare Workers AI (`candidate_unverified`, `verified_at: null`):** `@cf/baai/bge-m3`.
+- **Embedding Profiles (5 isolated `space_key`s, all mapped into `[768, 1024, 1536]`):** `@cf/baai/bge-m3` (`1024` native, default), `gemini-embedding-001` (`3072 -> 1536`, `l2_manual`), `gemini-embedding-2` (`3072 -> 1536`, `native`), `nvidia/nemotron-3.5-embed-8b:free` (`4096 -> 1536`, `l2_manual`), `nvidia/nemotron-3.5-embed-1b:free` (`2048 -> 1024`, `l2_manual`).
+- **Default Routing & Fallbacks:** OpenRouter `:free` sits **ahead of** Groq 8K TPM for `llm` synthesis; `eval_judge` defaults to `openrouter/prime-intellect/intellect-4:free`; `reranker` defaults to `null` (RRF-only fallback).
+- **`verify_catalog.py` Exit Semantics & P04 Warnings:** Offline gate failure always exits `1`; any configured provider key that fails live verification reports `FAIL` and exits `1`; keyless providers emit `WARN` and exit `0` without `--strict` (exit `1` with `--strict` for enabled `default_routing` providers). Live run in `P04` emitted `WARN` for all 6 system-key providers (`gemini`, `openrouter`, `groq`, `cloudflare_workers_ai`, `jina`, `cohere`) — re-run with `--strict` and real keys before `P12`, `P18`, and `P33`.
+
+### Locked Environment Validation Rules (`core/config.py`)
+- Exact **74 backend env var** parity verified against both `.env.docker.example` and `.env.cloud.example` (`extra="ignore"`, `env_file=None`, `hide_input_in_errors=True`, secret fields wrapped in `SecretStr` so `ValidationError` never echoes raw secrets).
+- `BYOK_KEK_KEYS`: non-empty JSON object mapping non-empty version labels to strict base64 strings decoding to **exact 32 bytes**; `BYOK_ACTIVE_KEK_VERSION` must exist in keyring; `BYOK_FINGERPRINT_KEY >= 32` UTF-8 bytes.
+- `STORAGE_BACKEND=local` requires `ASSET_URL_SIGNING_KEY >= 32` UTF-8 bytes and `LOCAL_STORAGE_PATH`; `STORAGE_BACKEND=s3` requires `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`; `UPLOAD_STRATEGY=presigned_s3` requires `STORAGE_BACKEND=s3` (all other 3 `AUTH_TRANSPORT`/`UPLOAD_STRATEGY` combos permitted for `P30` and custom-domain deployments).
+- `JOB_RUNNER_MODE=inprocess_db` rejects `WEB_CONCURRENCY > 1` and `MAX_CONCURRENT_INGEST_JOBS > 1`; `JOB_HEARTBEAT_SECONDS < JOB_LEASE_SECONDS`.
+- `ARGON2_MEMORY_COST_KIB` (`8192..1_048_576` and `>= 8 * ARGON2_PARALLELISM`), `ARGON2_TIME_COST` (`1..20`), `ARGON2_PARALLELISM` (`1..16`).
+- `SUPPORTED_INDEXED_EMBEDDING_DIMS`: non-empty JSON list of unique positive ints (no booleans), every dim `<= 4000` (`halfvec` HNSW cap).
+- `APP_ENV=production`: rejects `AUTH_TRANSPORT=cookie` with `COOKIE_SECURE=false` and wildcard `PUBLIC_FRONTEND_ORIGIN="*"`; emits `warnings.warn(..., UserWarning)` on `DB_SSL_MODE=disable`.
+
+### Verification Commands & Pass Outputs (Captured Live Inside `backend/.venv`)
+```text
+TDD Red Phase (pre-implementation):
+  uv run pytest tests/unit -m unit -v   -> 7 collection errors (ModuleNotFoundError: No module named 'provena.core'); exit=1
+
+Final Green Verification (post-fix; Hypothesis caught U+2126 OHM SIGN NFC -> U+03A9 Ω in test_normalization.py):
+  uv run pytest tests/unit -m unit -q   -> 116 passed in 2.21s; pytest_exit=0
+  uv run ruff check src tests scripts   -> All checks passed!; ruff_check_exit=0
+  uv run ruff format --check src tests scripts -> 18 files already formatted; ruff_format_exit=0
+  uv run mypy src/provena               -> Success: no issues found in 8 source files; mypy_exit=0
+  uv run python scripts/verify_catalog.py -> OK: Offline catalog gate passed. + 6 WARN (keyless); verify_catalog_exit=0
+  uv run python scripts/verify_catalog.py --strict -> FAIL: --strict requires live verification for all default_routing providers.; verify_catalog_strict_exit=1
+  root_venv_exists=False
+  hygiene_bad=[] checked=18 (UTF-8 no BOM, LF-only)
+  hardcode audit (AST scan of src/provena/**/*.py against all 20 catalog model_ids & 8 non-null base_urls) -> 0 hits
+```
+*(Minor pre-existing note from `P01`'s `pyproject.toml`: `pytest-asyncio` emits `PytestDeprecationWarning: asyncio_default_fixture_loop_scope is unset`; zero test errors or failures. Zero browser automation invoked; zero `git push` executed; `frontend/` untouched.)*
+
+### Atomic Local Commits
+- **Commit 1:** `42d3db2` — `feat(backend): add fail-fast config, December 2026 catalogs, and verify_catalog CLI`
+- **Commit 2:** `de91365` — `feat(backend): add secret-redacted structlog logging and 24-code error envelope`
+- **Commit 3:** `72f9cd4` — `feat(backend): add DNS-pinned SSRF-safe async httpx transport`
+- **Commit 4:** `2aa2d1d` — `feat(backend): add Unicode/Bengali normalization and prompt validation`
+- **Commit 5:** `54790b3` — `test(backend): add P04 unit and hypothesis property-based test suites`
+- **Commit 6:** `progress.md` itself lands in Commit 6 with message `docs(progress): log P04 completion` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 05` (`P05`)
+1. **Docker Postgres Required:** Start `postgres` (`pgvector/pgvector:0.8.7-pg17`) before running Alembic `upgrade head` → `downgrade base` → `upgrade head` and `EXPLAIN` tests. Recall from `P02` that host port `5432` was occupied by another container (`wslrelay`/`com.docker.backend`) — use `POSTGRES_PORT=55432` (or `5433`) in local untracked `.env.docker` if `5432` is still bound.
+2. **Tiny-Table `Seq Scan` `EXPLAIN` Gotcha:** On tiny seeded tables, PostgreSQL's planner prefers `Seq Scan` over partial expression HNSW indexes even when the index predicate matches! In `P05` integration tests verifying HNSW index usage across `{768, 1024, 1536}`, either seed enough rows per dim or run `SET LOCAL enable_seqscan = off;` **inside the `EXPLAIN` test transaction only** alongside the shared query helper's literal `WHERE embedding_dim = D`, `LIMIT`, and bare `ORDER BY embedding::halfvec(D) <=> $1::halfvec(D)`.
+3. **Neon `-pooler` & Schema Invariants:** Strip `sslmode` and `channel_binding` in `db/dsn.py` (passing `ssl.SSLContext` when `DB_SSL_MODE=require`); configure `NullPool` + `statement_cache_size=0` + `prepared_statement_cache_size=0` + UUID `prepared_statement_name_func` when `DB_POOL_MODE=pgbouncer`; run `alembic/env.py` strictly against `DATABASE_URL_DIRECT`. On `chunk_embeddings`, omit `created_at` (preserves 5 tuples/page for `768`-dim), enforce composite FK `(embedding_profile_id, embedding_dim) -> embedding_profiles(id, dimensions)`, `CHECK (vector_dims(embedding) = embedding_dim)`, and partial expression HNSW indexes for `SUPPORTED_INDEXED_EMBEDDING_DIMS`.
+4. **`alembic.ini` Auto-Copy:** Once `P05` creates `backend/alembic.ini`, `backend/Dockerfile` (`COPY pyproject.toml alembic.ini* ./`) will include it automatically on rebuild.
+5. **Strict Python Isolation:** Continue running all `uv`, `pytest`, `ruff`, `mypy`, and `alembic` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; keep root `.venv` absent).
