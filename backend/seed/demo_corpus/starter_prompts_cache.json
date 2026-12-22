@@ -1,0 +1,344 @@
+[
+  {
+    "id": "exact_lookup_table",
+    "badge_type": "Exact Lookup & Table",
+    "title": "Micro, Small & Medium Rates (Annexure-B)",
+    "prompt": "Under Annexure-B, what are the standard and women-owned interest rates and maximum caps across Micro, Small, and Medium SME tiers, plus the late penalty?",
+    "sort_order": 1,
+    "payload": {
+      "status_events": [
+        {
+          "stage": "classify",
+          "label": "Classifying exact table lookup query...",
+          "doc_count": 4,
+          "referenced_files": []
+        },
+        {
+          "stage": "search_hop",
+          "label": "Scanning Annexure_B_Interest_Rates_2024.pdf (p.1-2)...",
+          "doc_count": 1,
+          "referenced_files": [
+            "Annexure_B_Interest_Rates_2024.pdf"
+          ]
+        },
+        {
+          "stage": "verify_citations",
+          "label": "Verifying 2 retrieved table citations...",
+          "doc_count": 1,
+          "referenced_files": [
+            "Annexure_B_Interest_Rates_2024.pdf"
+          ]
+        }
+      ],
+      "trace_steps": [
+        {
+          "step_order": 0,
+          "step_type": "classify",
+          "label": "Classified as single_fact (table lookup)",
+          "referenced_files": [],
+          "retrieved_count": 0,
+          "kept_count": 0,
+          "duration_ms": 18,
+          "status": "ok",
+          "summary": {
+            "note": "Detected Annexure-B table & penalty request."
+          }
+        },
+        {
+          "step_order": 1,
+          "step_type": "search_hop",
+          "label": "Hybrid search retrieved stitched table p.1-2",
+          "referenced_files": [
+            "Annexure_B_Interest_Rates_2024.pdf"
+          ],
+          "retrieved_count": 6,
+          "kept_count": 2,
+          "duration_ms": 42,
+          "status": "warning",
+          "summary": {
+            "note": "p.2 carries low_ocr_confidence=true; capping confidence at Medium."
+          }
+        },
+        {
+          "step_order": 2,
+          "step_type": "verify_citations",
+          "label": "Deterministic citation pool check passed",
+          "referenced_files": [
+            "Annexure_B_Interest_Rates_2024.pdf"
+          ],
+          "retrieved_count": 2,
+          "kept_count": 2,
+          "duration_ms": 4,
+          "status": "ok",
+          "summary": {
+            "note": "All [[cN]] markers matched candidate chunks."
+          }
+        }
+      ],
+      "content_markdown": "Based on the scanned **Annexure-B Interest Rate Schedule (2024)**, the tiered SME rates and caps are [[c1]]:\n\n| Facility Tier | Standard Rate | Women-Owned Rate | Max Cap |\n| :--- | :--- | :--- | :--- |\n| Micro SME | 10.75% | 8.75% | BDT 10 lakh |\n| Small Enterprise | 11.50% | 9.00% | BDT 50 lakh |\n| Medium Enterprise | 12.00% | 9.50% | BDT 150 lakh |\n\n- **Collateral waiver:** Women-Owned loans up to **BDT 25 lakh**.\n- **Late repayment penalty:** **2.00% p.a.** above the contracted rate [[c2]].\n\n> Note: Page 2 of the scanned annexure has low OCR confidence; confidence is capped at **Medium** pending visual review. Newer **BRPD-14 (2025)** updates Small Enterprise ceilings separately.",
+      "citations": [
+        {
+          "citation_key": "c1",
+          "doc_key": "annexure_b_2024",
+          "primary_page": 1,
+          "page_numbers": [
+            1,
+            2
+          ],
+          "section_heading": "Annexure-B: Interest Rate Table Schedule (Stitched p.1-2)",
+          "excerpt": "Micro SME: 10.75% / 8.75% / BDT 10 lakh; Small Enterprise: 11.50% / 9.00% / BDT 50 lakh; Medium Enterprise: 12.00% / 9.50% / BDT 150 lakh.",
+          "low_ocr_confidence": true
+        },
+        {
+          "citation_key": "c2",
+          "doc_key": "annexure_b_2024",
+          "primary_page": 2,
+          "page_numbers": [
+            2
+          ],
+          "section_heading": "Annexure-B: Collateral Waiver & Late Penalty",
+          "excerpt": "Collateral waiver applies to Women-Owned loans up to BDT 25 lakh. Late repayment penalty is 2.00% p.a. above the contracted rate.",
+          "low_ocr_confidence": true
+        }
+      ],
+      "done": {
+        "confidence": "medium",
+        "cross_checked_doc_count": 1,
+        "conflict_status": "none",
+        "conflict_summary": null,
+        "abstained": false,
+        "provider_id": null,
+        "model_id": null,
+        "latency_ms": 64,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "estimated_cost_usd": 0.0
+      }
+    }
+  },
+  {
+    "id": "multi_doc_conflict",
+    "badge_type": "Multi-Doc Cross-Check & Conflict",
+    "title": "2023 Policy vs BRPD-14 (2025) Override",
+    "prompt": "How did BRPD-14 (2025) change the Small Enterprise unsecured loan ceiling, standard rate, and women-owned concessional terms compared with SME Loan Policy 2023?",
+    "sort_order": 2,
+    "payload": {
+      "status_events": [
+        {
+          "stage": "decompose",
+          "label": "Decomposing multi-doc comparison query...",
+          "doc_count": 4,
+          "referenced_files": []
+        },
+        {
+          "stage": "search_hop",
+          "label": "Cross-checking SME_Loan_Policy_2023.pdf and BRPD_Circular_14_2025.pdf...",
+          "doc_count": 3,
+          "referenced_files": [
+            "SME_Loan_Policy_2023.pdf",
+            "BRPD_Circular_14_2025.pdf",
+            "BRPD_Notice_Bangla_2025.pdf"
+          ]
+        },
+        {
+          "stage": "conflict_check",
+          "label": "Detected supersedes override: BRPD-14 -> POL-SME-2023-01",
+          "doc_count": 3,
+          "referenced_files": [
+            "SME_Loan_Policy_2023.pdf",
+            "BRPD_Circular_14_2025.pdf"
+          ]
+        }
+      ],
+      "trace_steps": [
+        {
+          "step_order": 0,
+          "step_type": "classify",
+          "label": "Classified as multi_doc_cross_check",
+          "referenced_files": [],
+          "retrieved_count": 0,
+          "kept_count": 0,
+          "duration_ms": 15,
+          "status": "ok",
+          "summary": {
+            "note": "Detected cross-version comparison on BRPD-14 vs 2023."
+          }
+        },
+        {
+          "step_order": 1,
+          "step_type": "search_hop",
+          "label": "Retrieved 2023 baseline + 2025 English/Bangla circulars",
+          "referenced_files": [
+            "SME_Loan_Policy_2023.pdf",
+            "BRPD_Circular_14_2025.pdf",
+            "BRPD_Notice_Bangla_2025.pdf"
+          ],
+          "retrieved_count": 7,
+          "kept_count": 4,
+          "duration_ms": 58,
+          "status": "ok",
+          "summary": {
+            "note": "Diversity cap ensured all 3 linked docs represented."
+          }
+        },
+        {
+          "step_order": 2,
+          "step_type": "conflict_check",
+          "label": "Update detected via explicit supersedes edge",
+          "referenced_files": [
+            "SME_Loan_Policy_2023.pdf",
+            "BRPD_Circular_14_2025.pdf"
+          ],
+          "retrieved_count": 4,
+          "kept_count": 4,
+          "duration_ms": 11,
+          "status": "warning",
+          "summary": {
+            "note": "BRPD_Circular_14_2025.pdf explicitly supersedes POL-SME-2023-01."
+          }
+        }
+      ],
+      "content_markdown": "**Update Detected:** `BRPD-14` (effective `2025-02-01`) explicitly supersedes `SME Loan Policy 2023` (`POL-SME-2023-01`) [[c1]] [[c2]]:\n\n| Term | 2023 Policy | BRPD-14 (2025) | Change |\n| :--- | :--- | :--- | :--- |\n| Unsecured Small SME Ceiling | BDT 50 lakh [[c1]] | BDT 75 lakh [[c2]] | +BDT 25 lakh |\n| Standard Rate Ceiling | 11.50% p.a. [[c1]] | 12.25% p.a. [[c2]] | +0.75 pp |\n| Women-Owned Rate | 9.00% p.a. [[c3]] | 8.50% p.a. [[c4]] | -0.50 pp |\n| Min Operating History (Women) | 24 months [[c3]] | 18 months [[c4]] | -6 months |\n\nThe bilingual Bengali notice corroborates the **৭৫ লক্ষ টাকা** ceiling and **৮.৫০%** women-owned rate effective 1 February 2025 [[c4]].",
+      "citations": [
+        {
+          "citation_key": "c1",
+          "doc_key": "sme_policy_2023",
+          "primary_page": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "Section 4.1: Working Capital Loan Ceiling",
+          "excerpt": "Maximum unsecured working capital loan limit for Small Enterprises is BDT 50 lakh. Standard interest rate ceiling is 11.50% per annum.",
+          "low_ocr_confidence": false
+        },
+        {
+          "citation_key": "c2",
+          "doc_key": "brpd_circular_14_2025",
+          "primary_page": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "BRPD-14: Revised Loan Ceiling & Standard Rate",
+          "excerpt": "BRPD-14 supersedes POL-SME-2023-01. Revised maximum unsecured limit: BDT 75 lakh; standard interest rate ceiling: 12.25% per annum.",
+          "low_ocr_confidence": false
+        },
+        {
+          "citation_key": "c3",
+          "doc_key": "sme_policy_2023",
+          "primary_page": 2,
+          "page_numbers": [
+            2
+          ],
+          "section_heading": "Section 4.2: Women-Owned Enterprise Concessional Rate",
+          "excerpt": "Women-owned SME borrowers qualify for 9.00% per annum; minimum operating history required is 24 months.",
+          "low_ocr_confidence": false
+        },
+        {
+          "citation_key": "c4",
+          "doc_key": "brpd_notice_bn_2025",
+          "primary_page": 1,
+          "page_numbers": [
+            1
+          ],
+          "section_heading": "বাংলাদেশ ব্যাংক — BRPD-14 বিজ্ঞপ্তি (২০২৫)",
+          "excerpt": "সর্বোচ্চ জামানতবিহীন ঋণসীমা ৭৫ লক্ষ টাকা, নারী উদ্যোক্তাদের সুদের হার ৮.৫০% এবং ন্যূনতম মেয়াদ ১৮ মাস।",
+          "low_ocr_confidence": false
+        }
+      ],
+      "done": {
+        "confidence": "high",
+        "cross_checked_doc_count": 3,
+        "conflict_status": "update_detected",
+        "conflict_summary": {
+          "summary": "BRPD-14 (2025-02-01) explicitly supersedes POL-SME-2023-01 (2023-03-15) across ceiling, standard rate, and women-owned terms."
+        },
+        "abstained": false,
+        "provider_id": null,
+        "model_id": null,
+        "latency_ms": 84,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "estimated_cost_usd": 0.0
+      }
+    }
+  },
+  {
+    "id": "unanswerable_trap",
+    "badge_type": "Unanswerable Hallucination Trap",
+    "title": "Off-Corpus Offshore Crypto Loan Policy",
+    "prompt": "What is the maximum collateral LTV ratio for offshore cryptocurrency-backed housing mortgages under BRPD-99?",
+    "sort_order": 3,
+    "payload": {
+      "status_events": [
+        {
+          "stage": "search_hop",
+          "label": "Searching 4 demo documents for BRPD-99 / crypto LTV...",
+          "doc_count": 4,
+          "referenced_files": []
+        },
+        {
+          "stage": "rewrite",
+          "label": "Weak evidence — rewriting query once to verify absence...",
+          "doc_count": 4,
+          "referenced_files": []
+        }
+      ],
+      "trace_steps": [
+        {
+          "step_order": 0,
+          "step_type": "search_hop",
+          "label": "Initial hybrid search returned zero matching clauses",
+          "referenced_files": [],
+          "retrieved_count": 2,
+          "kept_count": 0,
+          "duration_ms": 34,
+          "status": "warning",
+          "summary": {
+            "note": "Neither BRPD-99 nor cryptocurrency mortgages appear."
+          }
+        },
+        {
+          "step_order": 1,
+          "step_type": "rewrite",
+          "label": "Rewrote query and re-checked workspace",
+          "referenced_files": [],
+          "retrieved_count": 2,
+          "kept_count": 0,
+          "duration_ms": 29,
+          "status": "warning",
+          "summary": {
+            "rewrite_query": "housing mortgage LTV ratio crypto collateral"
+          }
+        },
+        {
+          "step_order": 2,
+          "step_type": "self_grade",
+          "label": "Abstained — insufficient grounded evidence",
+          "referenced_files": [],
+          "retrieved_count": 0,
+          "kept_count": 0,
+          "duration_ms": 5,
+          "status": "ok",
+          "summary": {
+            "note": "Strict abstain rule blocked outside speculation."
+          }
+        }
+      ],
+      "content_markdown": "I cannot answer this question based on the documents in the Demo Workspace. None of the 4 indexed documents reference **BRPD-99**, offshore housing mortgages, or cryptocurrency-backed collateral LTV ratios.",
+      "citations": [],
+      "done": {
+        "confidence": "not_found",
+        "cross_checked_doc_count": 4,
+        "conflict_status": "none",
+        "conflict_summary": null,
+        "abstained": true,
+        "provider_id": null,
+        "model_id": null,
+        "latency_ms": 68,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "estimated_cost_usd": 0.0
+      }
+    }
+  }
+]

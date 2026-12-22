@@ -72,6 +72,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "PLR2004", "ANN"]
 "scripts/**/*.py" = ["T20", "INP001"]
+"seed/**/*.py" = ["T20", "INP001"]
 "alembic/versions/**/*.py" = ["ALL"]
 "alembic/env.py" = ["INP001"]
 "src/provena/db/models/*.py" = ["TC003"]  # SQLAlchemy 2.x evaluates Mapped[...] at runtime

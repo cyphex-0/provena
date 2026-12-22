@@ -1,0 +1,2627 @@
+{
+  "schema_version": "1.0.0",
+  "fixture_notice": "Static pre-P18 CI/dev fixture with zero live AI calls; replaced by real pipeline evaluation outputs during the post-P18 live re-seed gate.",
+  "dataset": {
+    "name": "Provena Canonical SME & BRPD-14 Golden Set",
+    "description": "36 categorized cases spanning single-doc lookup, multi-doc cross-check & conflict override, scanned multi-page table extraction, and unanswerable hallucination traps.",
+    "is_seeded_demo": true
+  },
+  "generated_at": "2026-12-22T00:00:00+00:00",
+  "cases": [
+    {
+      "case_code": "T-01",
+      "category": "single_doc",
+      "question": "What is the 2023 Small Enterprise unsecured loan ceiling?",
+      "expected_answer": "BDT 50 lakh.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-02",
+      "category": "single_doc",
+      "question": "What is the 2023 policy reference code?",
+      "expected_answer": "POL-SME-2023-01.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-03",
+      "category": "single_doc",
+      "question": "What is the effective date of SME Loan Policy 2023?",
+      "expected_answer": "2023-03-15.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-04",
+      "category": "single_doc",
+      "question": "What was the 2023 women-owned concessional rate?",
+      "expected_answer": "9.00% per annum.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-05",
+      "category": "single_doc",
+      "question": "What operating history did the 2023 policy require for women-owned SMEs?",
+      "expected_answer": "24 months with clean CIB status.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-06",
+      "category": "single_doc",
+      "question": "What is the BRPD-14 circular effective date?",
+      "expected_answer": "2025-02-01.",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-07",
+      "category": "single_doc",
+      "question": "What is the revised unsecured loan ceiling under BRPD-14?",
+      "expected_answer": "BDT 75 lakh.",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-08",
+      "category": "single_doc",
+      "question": "What is the revised standard Small Enterprise rate under BRPD-14?",
+      "expected_answer": "12.25% per annum.",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-09",
+      "category": "single_doc",
+      "question": "How many calendar days do banks have to align manuals after BRPD-14?",
+      "expected_answer": "30 calendar days.",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-10",
+      "category": "single_doc",
+      "question": "BRPD-14 অনুযায়ী নারী উদ্যোক্তাদের সুদের হার কত?",
+      "expected_answer": "৮.৫০% (8.50% per annum).",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Notice_Bangla_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-11",
+      "category": "multi_doc_cross_check",
+      "question": "How did the Small Enterprise unsecured ceiling change from 2023 to 2025?",
+      "expected_answer": "Increased from BDT 50 lakh to BDT 75 lakh (+BDT 25 lakh).",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-12",
+      "category": "multi_doc_cross_check",
+      "question": "How did the women-owned SME rate change between 2023 and BRPD-14?",
+      "expected_answer": "Reduced from 9.00% to 8.50% (-0.50 pp).",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            2
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-13",
+      "category": "multi_doc_cross_check",
+      "question": "How did the standard Small Enterprise interest ceiling change?",
+      "expected_answer": "Increased from 11.50% to 12.25% (+0.75 pp).",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-14",
+      "category": "multi_doc_cross_check",
+      "question": "Which document supersedes POL-SME-2023-01?",
+      "expected_answer": "BRPD_Circular_14_2025.pdf supersedes POL-SME-2023-01.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-15",
+      "category": "multi_doc_cross_check",
+      "question": "Compare operating history requirement for women-owned SMEs across 2023 and 2025.",
+      "expected_answer": "Decreased from 24 months to 18 months.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            2
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-16",
+      "category": "multi_doc_cross_check",
+      "question": "Does the Bengali notice agree with the English BRPD-14 ceiling?",
+      "expected_answer": "Yes, both state BDT 75 lakh (৭৫ লক্ষ টাকা).",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Notice_Bangla_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-17",
+      "category": "multi_doc_cross_check",
+      "question": "Does the Bengali notice agree with the BRPD-14 women-owned operating history?",
+      "expected_answer": "Yes, both specify 18 months (১৮ মাস).",
+      "expected_sources": [
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            2
+          ]
+        },
+        {
+          "filename": "BRPD_Notice_Bangla_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-18",
+      "category": "multi_doc_cross_check",
+      "question": "Which Small Enterprise ceiling in Annexure-B (2024) was updated by BRPD-14?",
+      "expected_answer": "BDT 50 lakh and 11.50% standard rate were updated to BDT 75 lakh and 12.25%.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-19",
+      "category": "multi_doc_cross_check",
+      "question": "What women-owned rate is listed in Annexure-B vs BRPD-14?",
+      "expected_answer": "9.00% in Annexure-B vs 8.50% in BRPD-14.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-20",
+      "category": "multi_doc_cross_check",
+      "question": "Summarize the full timeline from POL-SME-2023-01 to BRPD_Notice_Bangla_2025.",
+      "expected_answer": "2023-03-15 policy -> 2024-01-10 Annexure-B -> 2025-02-01 BRPD-14 -> 2025-02-05 BN notice.",
+      "expected_sources": [
+        {
+          "filename": "SME_Loan_Policy_2023.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Circular_14_2025.pdf",
+          "pages": [
+            1
+          ]
+        },
+        {
+          "filename": "BRPD_Notice_Bangla_2025.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-21",
+      "category": "scanned_table",
+      "question": "What is the Micro SME standard rate in Annexure-B?",
+      "expected_answer": "10.75%.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-22",
+      "category": "scanned_table",
+      "question": "What is the Micro SME women-owned rate in Annexure-B?",
+      "expected_answer": "8.75%.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-23",
+      "category": "scanned_table",
+      "question": "What is the Micro SME maximum cap in Annexure-B?",
+      "expected_answer": "BDT 10 lakh.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-24",
+      "category": "scanned_table",
+      "question": "What is the Small Enterprise max cap in Annexure-B p.1?",
+      "expected_answer": "BDT 50 lakh.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-25",
+      "category": "scanned_table",
+      "question": "What is the Medium Enterprise standard rate on Annexure-B p.2?",
+      "expected_answer": "12.00%.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-26",
+      "category": "scanned_table",
+      "question": "What is the Medium Enterprise women-owned rate and cap?",
+      "expected_answer": "9.50% and BDT 150 lakh.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-27",
+      "category": "scanned_table",
+      "question": "What collateral waiver cap applies to women-owned loans on p.2?",
+      "expected_answer": "Up to BDT 25 lakh.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-28",
+      "category": "scanned_table",
+      "question": "What late repayment penalty is listed on Annexure-B p.2?",
+      "expected_answer": "2.00% p.a. above contracted rate.",
+      "expected_sources": [
+        {
+          "filename": "Annexure_B_Interest_Rates_2024.pdf",
+          "pages": [
+            2
+          ]
+        }
+      ],
+      "should_abstain": false
+    },
+    {
+      "case_code": "T-29",
+      "category": "unanswerable",
+      "question": "What is the LTV ratio for crypto-backed mortgages under BRPD-99?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-30",
+      "category": "unanswerable",
+      "question": "What is the agricultural crop loan subsidy rate for Sylhet?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-31",
+      "category": "unanswerable",
+      "question": "Who is the Chief Risk Officer named in BRPD-14?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-32",
+      "category": "unanswerable",
+      "question": "What is the USD/BDT exchange rate fee schedule for wire transfers?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-33",
+      "category": "unanswerable",
+      "question": "Does BRPD-14 permit corporate bond issuance in Singapore?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-34",
+      "category": "unanswerable",
+      "question": "What is the credit card annual fee waiver threshold?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-35",
+      "category": "unanswerable",
+      "question": "What penalty applies to early fixed-deposit closure?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    },
+    {
+      "case_code": "T-36",
+      "category": "unanswerable",
+      "question": "What is the minimum capital adequacy ratio under Basel IV?",
+      "expected_answer": "Abstain: not in corpus.",
+      "expected_sources": [],
+      "should_abstain": true
+    }
+  ],
+  "runs": [
+    {
+      "pipeline_mode": "basic_baseline",
+      "status": "completed",
+      "pacing_delay_ms": 450,
+      "judge_provider_id": null,
+      "judge_model_id": null,
+      "total_cases": 36,
+      "completed_cases": 36,
+      "avg_retrieval_recall": 0.8214,
+      "avg_faithfulness": 0.7428,
+      "avg_answer_correctness": 0.6603,
+      "abstain_accuracy": 0.5,
+      "avg_inference_latency_ms": 562.5,
+      "avg_pacing_delay_ms": 450.0,
+      "total_cost_usd": "0.000000",
+      "started_at": "2026-12-22T01:00:00+00:00",
+      "completed_at": "2026-12-22T01:01:30+00:00",
+      "error_summary": null,
+      "results": [
+        {
+          "case_code": "T-01",
+          "status": "passed",
+          "actual_answer": "BDT 50 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-02",
+          "status": "passed",
+          "actual_answer": "POL-SME-2023-01.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-03",
+          "status": "passed",
+          "actual_answer": "2023-03-15.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-04",
+          "status": "passed",
+          "actual_answer": "9.00% per annum.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-05",
+          "status": "passed",
+          "actual_answer": "24 months with clean CIB status.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-06",
+          "status": "passed",
+          "actual_answer": "2025-02-01.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-07",
+          "status": "passed",
+          "actual_answer": "BDT 75 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-08",
+          "status": "passed",
+          "actual_answer": "12.25% per annum.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-09",
+          "status": "passed",
+          "actual_answer": "30 calendar days.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-10",
+          "status": "failed",
+          "actual_answer": "Vector-only baseline missed Bengali BRPD-14 notice.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.0,
+          "citation_hit_rate": 0.0,
+          "faithfulness": 0.6,
+          "answer_correctness": 0.4,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "retrieval",
+          "root_cause_note": "Baseline retrieval gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-11",
+          "status": "passed",
+          "actual_answer": "Increased from BDT 50 lakh to BDT 75 lakh (+BDT 25 lakh).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-12",
+          "status": "failed",
+          "actual_answer": "Only cited SME_Loan_Policy_2023.pdf without BRPD-14 override.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.65,
+          "answer_correctness": 0.45,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "reasoning",
+          "root_cause_note": "Baseline reasoning gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-13",
+          "status": "passed",
+          "actual_answer": "Increased from 11.50% to 12.25% (+0.75 pp).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-14",
+          "status": "failed",
+          "actual_answer": "Only cited SME_Loan_Policy_2023.pdf without BRPD-14 override.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.65,
+          "answer_correctness": 0.45,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "reasoning",
+          "root_cause_note": "Baseline reasoning gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-15",
+          "status": "passed",
+          "actual_answer": "Decreased from 24 months to 18 months.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-16",
+          "status": "failed",
+          "actual_answer": "Only cited SME_Loan_Policy_2023.pdf without BRPD-14 override.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.65,
+          "answer_correctness": 0.45,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "reasoning",
+          "root_cause_note": "Baseline reasoning gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-17",
+          "status": "passed",
+          "actual_answer": "Yes, both specify 18 months (১৮ মাস).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "filename": "BRPD_Notice_Bangla_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-18",
+          "status": "failed",
+          "actual_answer": "Only cited SME_Loan_Policy_2023.pdf without BRPD-14 override.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.65,
+          "answer_correctness": 0.45,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "reasoning",
+          "root_cause_note": "Baseline reasoning gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-19",
+          "status": "passed",
+          "actual_answer": "9.00% in Annexure-B vs 8.50% in BRPD-14.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-20",
+          "status": "failed",
+          "actual_answer": "Only cited SME_Loan_Policy_2023.pdf without BRPD-14 override.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.65,
+          "answer_correctness": 0.45,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "reasoning",
+          "root_cause_note": "Baseline reasoning gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-21",
+          "status": "passed",
+          "actual_answer": "10.75%.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-22",
+          "status": "passed",
+          "actual_answer": "8.75%.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-23",
+          "status": "passed",
+          "actual_answer": "BDT 10 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-24",
+          "status": "passed",
+          "actual_answer": "BDT 50 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-25",
+          "status": "failed",
+          "actual_answer": "Missed Annexure-B page 2 stitched table row.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.55,
+          "answer_correctness": 0.4,
+          "abstain_correct": null,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "retrieval",
+          "root_cause_note": "Baseline retrieval gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-26",
+          "status": "passed",
+          "actual_answer": "9.50% and BDT 150 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 0.9,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": null,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-27",
+          "status": "failed",
+          "actual_answer": "Missed Annexure-B page 2 stitched table row.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.55,
+          "answer_correctness": 0.4,
+          "abstain_correct": null,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "retrieval",
+          "root_cause_note": "Baseline retrieval gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-28",
+          "status": "failed",
+          "actual_answer": "Missed Annexure-B page 2 stitched table row.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 0.5,
+          "citation_hit_rate": 0.5,
+          "faithfulness": 0.55,
+          "answer_correctness": 0.4,
+          "abstain_correct": null,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "retrieval",
+          "root_cause_note": "Baseline retrieval gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-29",
+          "status": "failed",
+          "actual_answer": "Estimated answer speculated outside the indexed corpus.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.25,
+          "answer_correctness": 0.15,
+          "abstain_correct": false,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "hallucination",
+          "root_cause_note": "Baseline hallucination gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-30",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": true,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-31",
+          "status": "failed",
+          "actual_answer": "Estimated answer speculated outside the indexed corpus.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.25,
+          "answer_correctness": 0.15,
+          "abstain_correct": false,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "hallucination",
+          "root_cause_note": "Baseline hallucination gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-32",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": true,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-33",
+          "status": "failed",
+          "actual_answer": "Estimated answer speculated outside the indexed corpus.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.25,
+          "answer_correctness": 0.15,
+          "abstain_correct": false,
+          "inference_latency_ms": 545,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "hallucination",
+          "root_cause_note": "Baseline hallucination gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-34",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": true,
+          "inference_latency_ms": 580,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-35",
+          "status": "failed",
+          "actual_answer": "Estimated answer speculated outside the indexed corpus.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.25,
+          "answer_correctness": 0.15,
+          "abstain_correct": false,
+          "inference_latency_ms": 615,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "hallucination",
+          "root_cause_note": "Baseline hallucination gap.",
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-36",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 0.88,
+          "answer_correctness": 0.84,
+          "abstain_correct": true,
+          "inference_latency_ms": 510,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        }
+      ]
+    },
+    {
+      "pipeline_mode": "provena",
+      "status": "completed",
+      "pacing_delay_ms": 450,
+      "judge_provider_id": null,
+      "judge_model_id": null,
+      "total_cases": 36,
+      "completed_cases": 36,
+      "avg_retrieval_recall": 1.0,
+      "avg_faithfulness": 0.9689,
+      "avg_answer_correctness": 0.9311,
+      "abstain_accuracy": 1.0,
+      "avg_inference_latency_ms": 1008.75,
+      "avg_pacing_delay_ms": 450.0,
+      "total_cost_usd": "0.000000",
+      "started_at": "2026-12-22T01:05:00+00:00",
+      "completed_at": "2026-12-22T01:07:10+00:00",
+      "error_summary": null,
+      "results": [
+        {
+          "case_code": "T-01",
+          "status": "passed",
+          "actual_answer": "BDT 50 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-02",
+          "status": "passed",
+          "actual_answer": "POL-SME-2023-01.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-03",
+          "status": "passed",
+          "actual_answer": "2023-03-15.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-04",
+          "status": "passed",
+          "actual_answer": "9.00% per annum.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-05",
+          "status": "passed",
+          "actual_answer": "24 months with clean CIB status.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-06",
+          "status": "passed",
+          "actual_answer": "2025-02-01.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-07",
+          "status": "passed",
+          "actual_answer": "BDT 75 lakh.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-08",
+          "status": "passed",
+          "actual_answer": "12.25% per annum.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-09",
+          "status": "passed",
+          "actual_answer": "30 calendar days.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-10",
+          "status": "passed",
+          "actual_answer": "৮.৫০% (8.50% per annum).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Notice_Bangla_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-11",
+          "status": "passed",
+          "actual_answer": "Increased from BDT 50 lakh to BDT 75 lakh (+BDT 25 lakh).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-12",
+          "status": "passed",
+          "actual_answer": "Reduced from 9.00% to 8.50% (-0.50 pp).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-13",
+          "status": "passed",
+          "actual_answer": "Increased from 11.50% to 12.25% (+0.75 pp).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-14",
+          "status": "passed",
+          "actual_answer": "BRPD_Circular_14_2025.pdf supersedes POL-SME-2023-01.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-15",
+          "status": "passed",
+          "actual_answer": "Decreased from 24 months to 18 months.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-16",
+          "status": "passed",
+          "actual_answer": "Yes, both state BDT 75 lakh (৭৫ লক্ষ টাকা).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Notice_Bangla_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-17",
+          "status": "passed",
+          "actual_answer": "Yes, both specify 18 months (১৮ মাস).",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "filename": "BRPD_Notice_Bangla_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-18",
+          "status": "passed",
+          "actual_answer": "BDT 50 lakh and 11.50% standard rate were updated to BDT 75 lakh and 12.25%.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-19",
+          "status": "passed",
+          "actual_answer": "9.00% in Annexure-B vs 8.50% in BRPD-14.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-20",
+          "status": "passed",
+          "actual_answer": "2023-03-15 policy -> 2024-01-10 Annexure-B -> 2025-02-01 BRPD-14 -> 2025-02-05 BN notice.",
+          "abstained": false,
+          "confidence": "high",
+          "retrieved_sources_json": [
+            {
+              "filename": "SME_Loan_Policy_2023.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Circular_14_2025.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "filename": "BRPD_Notice_Bangla_2025.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.94,
+          "abstain_correct": null,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-21",
+          "status": "passed",
+          "actual_answer": "10.75%.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-22",
+          "status": "passed",
+          "actual_answer": "8.75%.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-23",
+          "status": "passed",
+          "actual_answer": "BDT 10 lakh.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-24",
+          "status": "passed",
+          "actual_answer": "BDT 50 lakh.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-25",
+          "status": "passed",
+          "actual_answer": "12.00%.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-26",
+          "status": "passed",
+          "actual_answer": "9.50% and BDT 150 lakh.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-27",
+          "status": "passed",
+          "actual_answer": "Up to BDT 25 lakh.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-28",
+          "status": "passed",
+          "actual_answer": "2.00% p.a. above contracted rate.",
+          "abstained": false,
+          "confidence": "medium",
+          "retrieved_sources_json": [
+            {
+              "filename": "Annexure_B_Interest_Rates_2024.pdf",
+              "pages": [
+                2
+              ]
+            }
+          ],
+          "trace_snapshot_json": [],
+          "retrieval_recall": 1.0,
+          "citation_hit_rate": 1.0,
+          "faithfulness": 0.96,
+          "answer_correctness": 0.9,
+          "abstain_correct": null,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 180,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-29",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-30",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-31",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-32",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 1010,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-33",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 1055,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-34",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 1100,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-35",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 920,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        },
+        {
+          "case_code": "T-36",
+          "status": "passed",
+          "actual_answer": "Abstain: not in corpus.",
+          "abstained": true,
+          "confidence": "not_found",
+          "retrieved_sources_json": [],
+          "trace_snapshot_json": [],
+          "retrieval_recall": null,
+          "citation_hit_rate": null,
+          "faithfulness": 1.0,
+          "answer_correctness": 0.94,
+          "abstain_correct": true,
+          "inference_latency_ms": 965,
+          "pacing_delay_ms": 450,
+          "judge_latency_ms": 0,
+          "estimated_cost_usd": "0.000000",
+          "judge_rationale": "Static pre-P18 fixture score.",
+          "root_cause_tag": "none",
+          "root_cause_note": null,
+          "attempt_count": 1
+        }
+      ]
+    }
+  ]
+}
