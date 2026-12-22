@@ -75,6 +75,7 @@ ignore = [
 "alembic/versions/**/*.py" = ["ALL"]
 "alembic/env.py" = ["INP001"]
 "src/provena/db/models/*.py" = ["TC003"]  # SQLAlchemy 2.x evaluates Mapped[...] at runtime
+"src/provena/api/**/*.py" = ["TC001", "TC003"]  # FastAPI evaluates DI/Pydantic hints at runtime
 
 [tool.ruff.lint.isort]
 known-first-party = ["provena"]
