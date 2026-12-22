@@ -11,6 +11,8 @@ from provena.auth.dependencies import extract_session_token, verify_csrf_origin
 from provena.auth.service import AuthService, Principal
 from provena.core.config import Settings
 from provena.core.errors import UnauthorizedError
+from provena.core.security import ByokKeyring
+from provena.providers.catalog import CatalogService
 from provena.storage.base import ObjectStorage
 
 
@@ -27,6 +29,16 @@ def get_storage(request: Request) -> ObjectStorage:
 def get_auth_service(request: Request) -> AuthService:
     auth_service: AuthService = request.app.state.auth_service
     return auth_service
+
+
+def get_byok_keyring(request: Request) -> ByokKeyring:
+    keyring: ByokKeyring = request.app.state.byok_keyring
+    return keyring
+
+
+def get_catalog_service(request: Request) -> CatalogService:
+    catalog_service: CatalogService = request.app.state.catalog_service
+    return catalog_service
 
 
 def get_argon2_semaphore(request: Request) -> asyncio.Semaphore:
@@ -56,6 +68,8 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 StorageDep = Annotated[ObjectStorage, Depends(get_storage)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+ByokKeyringDep = Annotated[ByokKeyring, Depends(get_byok_keyring)]
+CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 Argon2SemaphoreDep = Annotated[asyncio.Semaphore, Depends(get_argon2_semaphore)]
 HeavyTaskSemaphoreDep = Annotated[asyncio.Semaphore, Depends(get_heavy_task_semaphore)]
 CsrfCheckDep = Annotated[None, Depends(require_csrf)]

@@ -7,13 +7,12 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
-import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from provena.api.router import api_router
 from provena.auth.service import AuthService
-from provena.core.config import Settings, load_provider_catalog, load_settings
+from provena.core.config import Settings, load_settings
 from provena.core.errors import register_exception_handlers
 from provena.core.logging import (
     bind_log_context,
@@ -21,8 +20,10 @@ from provena.core.logging import (
     register_env_secrets,
     unbind_log_context,
 )
-from provena.core.security import build_password_hasher
+from provena.core.security import ByokKeyring, build_password_hasher
 from provena.db.session import create_db_engine_from_settings, create_session_factory
+from provena.providers.catalog import CatalogService, load_catalog_service
+from provena.providers.credentials import make_rebind_credential_owner_hook
 from provena.storage.base import ObjectStorage, create_object_storage
 
 if TYPE_CHECKING:
@@ -60,31 +61,14 @@ def _sanitize_request_id(header_value: str | None) -> str:
     return str(uuid.uuid4())
 
 
-def _load_privacy_notices(settings: Settings) -> tuple[str, ...]:
-    logger = structlog.get_logger("provena.main")
-    try:
-        catalog = load_provider_catalog(
-            settings.PROVIDER_CATALOG_PATH,
-            pricing_path=settings.PRICING_CATALOG_PATH,
-            supported_indexed_embedding_dims=settings.SUPPORTED_INDEXED_EMBEDDING_DIMS,
-        )
-    except (OSError, ValueError):
-        logger.warning("provider_catalog_privacy_notices_unavailable")
-        return ()
-
-    seen: dict[str, None] = {}
-    for provider in catalog.providers:
-        if provider.privacy_tier == "free_tier_logs_prompts" and provider.privacy_notice:
-            seen.setdefault(provider.privacy_notice, None)
-    return tuple(seen.keys())
-
-
-def _build_lifespan(
+def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
     settings: Settings | None,
     *,
     engine: AsyncEngine | None,
     storage: ObjectStorage | None,
     auth_service: AuthService | None,
+    catalog_service: CatalogService | None,
+    byok_keyring: ByokKeyring | None,
 ) -> Callable[[FastAPI], Any]:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
@@ -99,6 +83,16 @@ def _build_lifespan(
         resolved_storage = (
             storage if storage is not None else create_object_storage(resolved_settings)
         )
+        resolved_keyring = (
+            byok_keyring
+            if byok_keyring is not None
+            else ByokKeyring.from_settings(resolved_settings)
+        )
+        resolved_catalog = (
+            catalog_service
+            if catalog_service is not None
+            else load_catalog_service(resolved_settings)
+        )
         argon2_semaphore = asyncio.Semaphore(1)
         password_hasher = build_password_hasher(resolved_settings)
         resolved_auth_service = (
@@ -109,6 +103,7 @@ def _build_lifespan(
                 ip_hash_key=resolved_settings.BYOK_FINGERPRINT_KEY.get_secret_value(),
                 password_hasher=password_hasher,
                 argon2_semaphore=argon2_semaphore,
+                rebind_hook=make_rebind_credential_owner_hook(resolved_keyring),
             )
         )
 
@@ -116,11 +111,13 @@ def _build_lifespan(
         app_instance.state.engine = resolved_engine
         app_instance.state.session_factory = create_session_factory(resolved_engine)
         app_instance.state.storage = resolved_storage
+        app_instance.state.byok_keyring = resolved_keyring
+        app_instance.state.catalog_service = resolved_catalog
         app_instance.state.password_hasher = password_hasher
         app_instance.state.auth_service = resolved_auth_service
         app_instance.state.heavy_task_semaphore = asyncio.Semaphore(1)
         app_instance.state.argon2_semaphore = argon2_semaphore
-        app_instance.state.privacy_notices = _load_privacy_notices(resolved_settings)
+        app_instance.state.privacy_notices = resolved_catalog.privacy_notices()
 
         try:
             yield
@@ -131,12 +128,14 @@ def _build_lifespan(
     return lifespan
 
 
-def create_app(
+def create_app(  # noqa: PLR0913 — explicit DI overrides for tests
     settings: Settings | None = None,
     *,
     engine: AsyncEngine | None = None,
     storage: ObjectStorage | None = None,
     auth_service: AuthService | None = None,
+    catalog_service: CatalogService | None = None,
+    byok_keyring: ByokKeyring | None = None,
 ) -> FastAPI:
     """Create and configure the Provena FastAPI application instance."""
     fastapi_app = FastAPI(
@@ -144,7 +143,12 @@ def create_app(
         version="0.1.0",
         redirect_slashes=False,
         lifespan=_build_lifespan(
-            settings, engine=engine, storage=storage, auth_service=auth_service
+            settings,
+            engine=engine,
+            storage=storage,
+            auth_service=auth_service,
+            catalog_service=catalog_service,
+            byok_keyring=byok_keyring,
         ),
     )
 

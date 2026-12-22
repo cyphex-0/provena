@@ -79,15 +79,17 @@ async def rebind_credential_owner(
     from_session_id: UUID,
     to_user_id: UUID,
 ) -> int:
-    """Default no-op hook invoked inside anonymous->user migration transactions.
+    """Transactional hook re-wrapping anonymous BYOK credentials to the new user AAD.
 
-    P07 overrides this contract to decrypt BYOK credentials under the old session AAD
-    (``session:<from_session_id>:<provider_id>:<kek_version>``) and re-wrap them under the
-    new user AAD (``user:<to_user_id>:<provider_id>:<kek_version>``) atomically inside
-    the caller's active database transaction.
+    Delegates to ``provena.providers.credentials.rebind_credential_owner`` so direct
+    ``AuthService`` callers without an injected ``rebind_hook`` never silently leave
+    orphaned session-AAD ciphertext behind.
     """
-    _ = (session, from_session_id, to_user_id)
-    return 0
+    from provena.providers.credentials import (  # noqa: PLC0415 — avoids import cycle
+        rebind_credential_owner as _rebind_credentials,
+    )
+
+    return await _rebind_credentials(session, from_session_id, to_user_id)
 
 
 def _normalize_email(email: str) -> str:
