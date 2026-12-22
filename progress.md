@@ -85,7 +85,7 @@
 | `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `DONE` | `42d3db2`, `de91365`, `72f9cd4`, `2aa2d1d`, `54790b3` (+ Commit 6 `progress.md`) |
 | `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `DONE` | `48044ba`, `197794a`, `2eae56d`, `5d97348` (+ Commit 5 `progress.md`) |
 | `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `DONE` | `ce4c58b`, `52c0e19`, `cd7227e`, `1a6c5b9`, `5d0fa2d`, `7a9b88a` (+ Commit 7 `progress.md`) |
-| `Prompt 07` | `P07` | `[BACKEND]` | BYOK Envelope Encryption, AAD `rebind_credential_owner`, Provider Settings API & Test Connection | `PENDING` | — |
+| `Prompt 07` | `P07` | `[BACKEND]` | BYOK Envelope Encryption, AAD `rebind_credential_owner`, Provider Settings API & Test Connection | `DONE` | `4fb7dd9`, `d46fe63`, `67d65f6`, `f76d01a` (+ Commit 5 `progress.md`) |
 | `Prompt 08` | `P08` | `[BACKEND]` | Unified Multi-Provider `ModelRouter`, Token-Budget Gating & Cooldown Circuit Breaker | `PENDING` | — |
 | `Prompt 09` | `P09` | `[BACKEND]` | 7-Layer Demo Quota Protection, Cloudflare Turnstile & Static-Fixture Canonical Demo Seed CLI | `PENDING` | — |
 | `Prompt 10` | `P10` | `[BACKEND]` | Upload Validation, Preflight, Version Conflict & Document Library API | `PENDING` | — |
@@ -754,3 +754,86 @@ Teardown & Hygiene:
 3. **Never Map `PROVIDER_AUTH_FAILED` to `401`:** Keep using `ProviderAuthFailedError` (`502`) and `200 { ok: false, ... }` for `POST /providers/{id}/test` so frontend `bearer` sessions are never wiped.
 4. **Local-Mode Range CORS Reminder (`P17`):** `CORSMiddleware` currently exposes `["X-Request-ID", "Retry-After", "Content-Disposition"]`; revisit adding `Accept-Ranges` / `Content-Range` if `P17` cross-origin `local` signed Range fetches require reading them in JS.
 5. **Test-Harness Note:** When asserting HTTP `500` `ErrorEnvelope` responses via `httpx.AsyncClient(ASGITransport(...))`, pass `raise_app_exceptions=False`. Continue running all `uv`/`alembic`/`pytest`/`ruff`/`mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; zero root `.venv`), using `POSTGRES_PORT=55432` if `5432` is busy.
+
+---
+
+## Prompt 07 — P07 BYOK Envelope Encryption & Provider Settings API
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[BACKEND]`
+- **Summary:** Implemented AES-256-GCM BYOK envelope encryption with immutable AAD and zero-downtime KEK rotation in `core/security.py`, externalized `CatalogService` (`providers/catalog.py`), owner-scoped credential CRUD + collision-safe transactional `rebind_credential_owner` + dual-owner `rekey_credentials_to_active_kek` + SSRF-safe live `probe_provider_connection` (`providers/credentials.py`), wired `make_rebind_credential_owner_hook(keyring)` into `AuthService` (`main.py`) and updated `auth/service.py`'s fallback hook, and exposed all 8 `/api/v1/providers/*` endpoints (`api/v1/providers.py`). Zero Alembic migrations, `uv.lock`, `ModelRouter` (`P08`), Demo shield/seed (`P09`), ingestion, chat, or `frontend/` edits.
+
+### Exact Files Created / Modified
+- **Envelope Crypto & Banned-Slug Helper (`4fb7dd9`):**
+  - `backend/src/provena/core/config.py` (exported public `check_banned_model_slug` helper reused by `providers/catalog.py`)
+  - `backend/src/provena/core/security.py` (added `CredentialDecryptionError` uniform non-oracle error, `CredentialOwner`, `EncryptedCredentialEnvelope`, `RewrappedCredentialEnvelope`, `zero_bytearray`, `build_credential_aad`, `compute_key_metadata`, `format_masked_preview`, and hardcoded-AES-256-GCM `ByokKeyring` with `from_settings`, `encrypt_api_key`, `decrypt_api_key_bytes`, `decrypt_api_key`, `rewrap_dek_to_active_kek`, `compute_fingerprint`)
+- **Catalog, Credentials, Rebind & SSRF Probe (`d46fe63`):**
+  - `backend/src/provena/providers/__init__.py` (0-byte package marker)
+  - `backend/src/provena/providers/catalog.py` (`CatalogService`, `load_catalog_service`, `estimate_cost_usd`, `validate_role_assignment`, `validate_fallback_item`, `privacy_notices`, `to_public_payload` stripping `auth_env_var`/`account_id_env_var` and exposing `has_system_key` bool only)
+  - `backend/src/provena/providers/credentials.py` (`owner_from_principal`, `validate_custom_base_url`, `build_auth_headers`, `upsert_credential`, `delete_credential`, `rebind_credential_owner`, `make_rebind_credential_owner_hook`, `rekey_credentials_to_active_kek`, `probe_provider_connection`, `get_provider_settings`, `update_routing`, `update_fallback_order`, `get_provider_usage`)
+- **Auth Hook Wiring & v1 Provider Endpoints (`67d65f6`):**
+  - `backend/src/provena/auth/service.py` (module-level `rebind_credential_owner` delegates to `provena.providers.credentials.rebind_credential_owner` so direct `AuthService` callers never silently leave orphaned session-AAD ciphertext)
+  - `backend/src/provena/main.py` (`create_app` accepts optional `catalog_service`/`byok_keyring`; lifespan populates `app.state.byok_keyring`, `app.state.catalog_service`, derives `privacy_notices` from `CatalogService`, and injects `rebind_hook=make_rebind_credential_owner_hook(resolved_keyring)` into `AuthService`)
+  - `backend/src/provena/api/deps.py` (`get_byok_keyring`, `get_catalog_service`, `ByokKeyringDep`, `CatalogServiceDep`)
+  - `backend/src/provena/api/router.py` (registered `providers.router` under `/api/v1`)
+  - `backend/src/provena/api/v1/providers.py` (all 8 endpoints: `GET /providers/catalog`, `GET /providers/settings`, `PUT /providers/routing`, `PUT /providers/fallback-order`, `GET /providers/usage`, `PUT /providers/{provider_id}/credential`, `DELETE /providers/{provider_id}/credential`, `POST /providers/{provider_id}/test`)
+- **TDD Unit & Integration Tests (`f76d01a`):**
+  - `backend/tests/unit/test_byok_crypto.py`
+  - `backend/tests/unit/test_provider_catalog.py`
+  - `backend/tests/unit/test_provider_probe.py`
+  - `backend/tests/integration/test_providers_api.py`
+  - `backend/tests/integration/test_auth_and_workspaces.py` (updated 2 DI spy/rollback tests to pass explicit `auth_service=AuthService(..., rebind_hook=...)`)
+- **Progress Log (Commit 5):**
+  - `progress.md` (updated `Prompt 07` tracker row + appended this section)
+
+### Crypto, AAD & `rebind_credential_owner` Notes
+- **AAD Format (Injective & Delimiter-Safe):** `f"{owner_type}:{owner_id}:{provider_id}:{kek_version}".encode("utf-8")` bound on **both** DEK wrapping and secret ciphertext encryption; rejects `owner_type` outside `{"user", "session"}`, empty strings, whitespace, control chars, and `:` delimiter injection.
+- **KEK Rotation (`v1` → `v2`):** Because `kek_version` is bound inside AAD on **both** `encrypted_dek` and `encrypted_secret`, `rewrap_dek_to_active_kek(...)` keeps the existing DEK bytes, re-wraps the DEK with a fresh 12-byte `dek_nonce` under `KEK[active] + new_aad`, and re-authenticates `encrypted_secret` with a fresh 12-byte `secret_nonce` under the same DEK + `new_aad` (preventing GCM nonce reuse). Plaintext bytes stay strictly inside a mutable `bytearray` zeroed in `finally:` — never decoded to `str`, logged, or returned. `rekey_credentials_to_active_kek(...)` handles both `owner_user_id` (`"user"`) and `owner_session_id` (`"session"`) rows and returns `rotated_count`.
+- **Transactional `rebind_credential_owner(session, from_session_id, to_user_id)`:** Verified live across both `cookie` and `bearer` transports via `POST /api/v1/auth/register` and `POST /api/v1/auth/login` (`merge_anonymous_workspaces=True`). Non-colliding credentials decrypt under `session:{sid}:{pid}:{kek_version}`, register transiently via `registered_secret(...)`, re-encrypt with fresh DEK + nonces under `user:{uid}:{pid}:{active_kek_version}`, zero mutable `bytearray` buffers in `finally:`, and flush inside the caller's atomic transaction; colliding `(owner_user_id, provider_id)` rows on merge are dropped without decryption. Post-signup decrypt succeeds under `user:{id}` and fails AES-GCM verification under old `session:{sid}`.
+- **Security Refinements Enforced:**
+  1. `validate_custom_base_url(...)` blocks IP literals (`169.254.169.254`, `127.0.0.1`, `[::1]`, `[::ffff:127.0.0.1]`, RFC1918) **and** `localhost` / `*.localhost` even over HTTPS (`403 SSRF_BLOCKED` on `PUT /credential`); `api_key` is required on initial create (`422 VALIDATION_ERROR`); changing `custom_base_url` OR `hmac_fingerprint` resets `last_test_*`.
+  2. `POST /providers/{provider_id}/test` refuses sending a saved decrypted key to an unsaved draft `custom_base_url` without a draft `api_key` (`200 { ok: false, error_code: "VALIDATION_ERROR" }`), validates SSRF before the exfil check (`200 { ok: false, error_code: "SSRF_BLOCKED" }`), releases any open DB read TX before outbound HTTP, uses `auth_header_mode` (Gemini uses `x-goog-api-key`, never `?key=`), never echoes response headers or keys, and **never returns HTTP `401`** (upstream `401/403` maps to `PROVIDER_AUTH_FAILED` inside `200 { ok: false, ... }`).
+  3. All request models use `ConfigDict(extra="forbid")` and `SecretStr` for `api_key`; CSRF Origin verification guards all mutating `/providers/*` routes in `cookie` mode; `GET /providers/settings` exposes masked previews (`masked_preview`, `key_last4`) only and filters `cooldowns` strictly to `["system", caller_scope]`.
+
+### `routing`, `fallback-order` & `usage` Contract Notes
+- **`PUT /api/v1/providers/routing`:** Supports 3 core roles (`vision_parser`, `fast_router`, `final_synthesizer`) + 3 optional roles (`embedding`, `reranker`, `eval_judge`); accepts `(provider_id: null, model_id: null)` to reset a role override back to catalog default. On either explicit `embedding` assignment or reset to catalog default, compares effective `space_key` against caller-owned non-Demo workspaces (`Workspace.is_demo.is_(False)`, `embedding_profile_id IS NOT NULL`) joined to `EmbeddingProfile`, setting `workspace.reindex_required = true` and returning `{ routing_matrix, reindex_required, affected_workspace_ids }` without ever mutating Demo or another owner's workspaces. Non-catalog custom `model_id` values are permitted only on BYOK-only / `requires_custom_base_url` providers for non-`embedding` roles (banned legacy slugs always rejected); `embedding` strictly requires an enabled catalog `embedding_profiles` entry mapped into `SUPPORTED_INDEXED_EMBEDDING_DIMS`.
+- **`PUT /api/v1/providers/fallback-order`:** Validates unique `priority_order >= 0`, unique `(provider_id, model_id)`, and catalog compatibility per `role_group` (`llm`, `vision`, `embedding`, `reranker`). Atomically deletes existing caller rows for `(owner, role_group)`, flushes to prevent transient unique-index collisions during reorders, inserts the new list, and commits with strict owner isolation.
+- **`GET /api/v1/providers/usage`:** Accepts `window=24h|7d|30d|all` plus optional `from`/`to` ISO timestamps (`from <= to` enforced with `422`), aggregates strictly caller-owned `provider_usage_events` via SQL `GROUP BY provider_id`, and returns `{ window, totals, by_provider }`.
+
+### Verification Commands & Pass Outputs (Captured Live Inside `backend/.venv`)
+```text
+TDD Red Phase (pre-implementation):
+  uv run pytest tests/unit/test_byok_crypto.py tests/unit/test_provider_catalog.py tests/unit/test_provider_probe.py tests/integration/test_providers_api.py -v
+    -> 4 collection errors (ImportError for AES_GCM_NONCE_BYTES, check_banned_model_slug, ByokKeyring; exit=1)
+
+Isolated Test Postgres: pgvector/pgvector:0.8.7-pg17 on 127.0.0.1:55432
+  docker compose --env-file .env.docker.example up -d --wait postgres -> Healthy (pg_up=0)
+  uv run alembic upgrade head -> Running upgrade -> 0001_initial_schema (alembic_exit=0)
+
+Final Green Verification:
+  uv run pytest tests/unit tests/integration -v -> 243 passed, 1 skipped in 15.90s (pytest_exit=0)
+    (1 skipped: Windows unprivileged symlink test in test_storage_local.py:178)
+  uv run ruff check src tests                   -> All checks passed! (ruff_check_exit=0)
+  uv run ruff format --check src tests          -> 64 files already formatted (ruff_fmt_exit=0)
+  uv run mypy src/provena                       -> Success: no issues found in 40 source files (mypy_exit=0)
+
+Teardown & Hygiene:
+  docker compose --env-file .env.docker.example down -v -> down_v_exit=0 (zero provena containers/volumes remain)
+  hygiene_bad= [] checked= 15 (UTF-8 no-BOM, LF-only)
+  root_venv=False
+```
+*(Pre-existing `pytest-asyncio` `PytestDeprecationWarning: asyncio_default_fixture_loop_scope is unset` from `P01` remains unchanged. Zero browser automation invoked; zero `git push` executed; `frontend/`, Alembic migrations, and `uv.lock` untouched.)*
+
+### Atomic Local Commits
+- **Commit 1:** `4fb7dd9` — `feat(security): add AES-256-GCM BYOK envelope crypto, AAD binding, and KEK rewrap`
+- **Commit 2:** `d46fe63` — `feat(providers): add catalog service, credential CRUD, SSRF probe, and rebind_credential_owner`
+- **Commit 3:** `67d65f6` — `feat(api): add P07 provider/BYOK settings endpoints and wire auth keyring hook`
+- **Commit 4:** `f76d01a` — `test(backend): add P07 TDD unit and Postgres integration tests`
+- **Commit 5:** `progress.md` itself lands in Commit 5 with message `docs(progress): log P07 completion and P08 handoff notes` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 08` (`P08`)
+1. **Reuse `P07` Building Blocks Directly:** Inject `CatalogService` (`app.state.catalog_service`, incl. `estimate_cost_usd(...)`, `privacy_notices()`, `get_embedding_profile_by_model(...)`, `get_model(...)`), `ByokKeyring` (`app.state.byok_keyring`), `build_auth_headers(...)`, `validate_custom_base_url(...)`, and `create_ssrf_safe_client_from_settings(...)` into `providers/adapters/*` and `providers/router.py` — do not duplicate auth-header, cost, or SSRF helpers.
+2. **Decrypting Caller BYOK Keys Safely:** Load active `ProviderCredential` rows by `(owner_from_principal(principal), provider_id)`, decrypt strictly into a mutable `bytearray` via `keyring.decrypt_api_key_bytes(...)`, register transiently via `with registered_secret(key_str):` for the outbound HTTP call, and clear via `zero_bytearray(...)` in `finally:`. Never cache decrypted keys or persist them in `trace_steps` / `provider_usage_events`.
+3. **Cooldown Scope & `ModelRouter` Rules:** Write cooldowns to `provider_cooldowns` using `scope_key="system"` for system free-tier keys and `scope_key=f"{owner.owner_type}:{owner.owner_id}"` for personal BYOK keys (matching `GET /providers/settings` isolation). Apply `tiktoken` (offloaded via `asyncio.to_thread`) token-budget gating before dispatch, manual L2 norm when `normalization_mode == "l2_manual"` and truncated dims `< native_dims`, OpenRouter `provider.data_collection = "deny"` when enabled by credential OR `OPENROUTER_DATA_COLLECTION_DENY`, and emit `ALL_PROVIDERS_RATE_LIMITED` with dynamic `retry_after_seconds` when exhausted.
+4. **Zero Hardcoding & Python Isolation:** Keep zero model IDs, provider URLs, or pricing rates in `backend/src/`. Continue running all `uv`/`alembic`/`pytest`/`ruff`/`mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; zero root `.venv`), using `POSTGRES_PORT=55432` if `5432` is busy.
