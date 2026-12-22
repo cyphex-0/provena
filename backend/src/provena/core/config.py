@@ -816,7 +816,8 @@ def resolve_backend_path(path: str | Path) -> Path:
     return candidate
 
 
-def _check_banned_slug(provider_id: str, model_id: str) -> str | None:
+def check_banned_model_slug(provider_id: str, model_id: str) -> str | None:
+    """Return an error message if provider/model matches a banned legacy or retired slug."""
     for pattern in _GLOBAL_BANNED_SLUG_PATTERNS:
         if pattern.search(model_id):
             return f"Banned legacy model slug detected: {provider_id}/{model_id}"
@@ -825,6 +826,10 @@ def _check_banned_slug(provider_id: str, model_id: str) -> str | None:
             if pattern.search(model_id):
                 return f"Banned retired Groq Llama slug detected: {provider_id}/{model_id}"
     return None
+
+
+def _check_banned_slug(provider_id: str, model_id: str) -> str | None:
+    return check_banned_model_slug(provider_id, model_id)
 
 
 def _check_verified_at_rules(
