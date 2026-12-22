@@ -16,6 +16,12 @@ byok*.json
 # Ignore ONLY local machine config
 .impeccable/config.local.json
 
+# Local planning, specification & continuity docs (kept locally on disk; never tracked)
+/implementation.md
+/progress.md
+/prompt.md
+/provena_complete_product_requirements_document_prd.md
+
 # Local object storage volumes
 data/
 *.storage
