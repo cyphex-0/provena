@@ -84,7 +84,7 @@
 | `Prompt 03` | `P03` | `[FOUNDATION]` | Master API Contract, SSE Schemas (`jsonschema`) & Repo Conventions | `DONE` | `c839372`, `081bf53` (+ Commit 3 `progress.md`) |
 | `Prompt 04` | `P04` | `[BACKEND]` | Core Configuration, Redacted Logging, Error Envelope, SSRF-Safe HTTP & Catalog Gate | `DONE` | `42d3db2`, `de91365`, `72f9cd4`, `2aa2d1d`, `54790b3` (+ Commit 6 `progress.md`) |
 | `Prompt 05` | `P05` | `[BACKEND]` | Dual-URL Async DB Engine, Neon Sanitizer & Full 26-Table Alembic Schema | `DONE` | `48044ba`, `197794a`, `2eae56d`, `5d97348` (+ Commit 5 `progress.md`) |
-| `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `PENDING` | — |
+| `Prompt 06` | `P06` | `[BACKEND]` | Object Storage Abstraction, Dual-Mode Auth, App Bootstrap (`main.py`/`api/router.py`), Health & Workspace Isolation | `DONE` | `ce4c58b`, `52c0e19`, `cd7227e`, `1a6c5b9`, `5d0fa2d`, `7a9b88a` (+ Commit 7 `progress.md`) |
 | `Prompt 07` | `P07` | `[BACKEND]` | BYOK Envelope Encryption, AAD `rebind_credential_owner`, Provider Settings API & Test Connection | `PENDING` | — |
 | `Prompt 08` | `P08` | `[BACKEND]` | Unified Multi-Provider `ModelRouter`, Token-Budget Gating & Cooldown Circuit Breaker | `PENDING` | — |
 | `Prompt 09` | `P09` | `[BACKEND]` | 7-Layer Demo Quota Protection, Cloudflare Turnstile & Static-Fixture Canonical Demo Seed CLI | `PENDING` | — |
@@ -646,3 +646,111 @@ Teardown & Hygiene:
    - `core/security.py` (password/token/URL-signing half): `argon2-cffi` behind `async with argon2_semaphore: await asyncio.to_thread(...)` (`Semaphore(1)`) using env-tunable `ARGON2_*` params; opaque SHA-256 hashed `user_sessions.session_token_hash`; `ASSET_URL_SIGNING_KEY` HMAC-SHA256 signing `"{resource_type}:{resource_id}:{exp}"` verified via `hmac.compare_digest`.
 4. **Dual-Mode Auth, CSRF & Healthcheck:** Support both `AUTH_TRANSPORT=cookie` (`HttpOnly; SameSite=Lax; Secure` + Origin CSRF check on mutations) and `AUTH_TRANSPORT=bearer` (`Authorization: Bearer`). Keep `/api/v1/health` **strictly DB-free** and uncomment the `backend.healthcheck` block in `docker-compose.yml` once `main.py` and `api/v1/health.py` land. Make `/api/v1/ready` verify DB ping, `vector` `extversion`, storage probe, and `SUPPORTED_INDEXED_EMBEDDING_DIMS` partial HNSW indexes (`ix_chunk_embeddings_hnsw_{dim}`) on `chunk_embeddings`.
 5. **Local Docker Port Reminder:** Use `POSTGRES_PORT=55432` when spinning up Provena's test `postgres` if host `5432` is bound by another container. Keep all `uv`/`alembic`/`pytest`/`ruff`/`mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; zero root `.venv`).
+
+---
+
+## Prompt 06 — P06 Object Storage, Dual-Mode Auth, main.py & Workspace Isolation
+
+- **Status:** `DONE`
+- **Date:** `2026-12-22` (`+06:00`)
+- **Layer:** `[BACKEND]`
+- **Summary:** Implemented the provider-agnostic `ObjectStorage` ABC (`local` atomic/traversal-safe + `s3` path-style `boto3`), password/token/HMAC URL half of `core/security.py`, dual-mode (`cookie` + Origin CSRF vs `bearer`) auth service and dependencies with the transactional `rebind_credential_owner` hook for `P07`, the `create_app()` FastAPI factory exporting `app = create_app()`, strictly DB-free `/api/v1/health`, deep `/api/v1/ready`, all 5 `/auth/*` endpoints, 4 `/workspaces` endpoints with dynamic doc counts + `403 DEMO_READ_ONLY` + orphan-free hard-delete ordering, and uncommented `backend.healthcheck` in `docker-compose.yml`. Zero `uv.lock` changes, zero BYOK AES-GCM (`P07`), `ModelRouter` (`P08`), Demo shield/seed (`P09`), ingestion (`P10`–`P13`), chat (`P16`), inspector streaming (`P17`), or `frontend/` edits.
+
+### Exact Files Created / Modified
+- **Object Storage (`ce4c58b`):**
+  - `backend/src/provena/storage/__init__.py`
+  - `backend/src/provena/storage/base.py` (`ObjectStorage` ABC, `ObjectMetadata`, `PresignedUpload`, `PresignedDownload`, strict `validate_storage_key`, trailing-slash `validate_storage_prefix`, `validate_presign_ttl`, `create_object_storage`)
+  - `backend/src/provena/storage/local.py` (`LocalObjectStorage` with `resolve().is_relative_to(root)` traversal/symlink defense, `resolve_existing_path` helper for `P17` Range streaming, temp-file `fsync` + `Path.replace` atomic writes, `asyncio.to_thread` around all blocking IO, fail-closed `NotImplementedError` on `presign_put`/`presign_get`)
+  - `backend/src/provena/storage/s3.py` (`S3ObjectStorage` with `addressing_style` + `s3v4`, disk-spooled >1 MiB `put_stream` setting `ContentType`/`ContentDisposition` at PUT time, `presign_put` returning signed forwarding headers, `presign_get` omitting `response-*` query overrides, paginated/batched `delete_prefix` raising on partial `Errors`, injectable `client` for unit tests, all blocking calls via `asyncio.to_thread`)
+- **Security Primitives — Password / Token / HMAC URL Half (`52c0e19`):**
+  - `backend/src/provena/core/security.py` (`build_password_hasher` fixed to Argon2id using `ARGON2_*` env params, `hash_password` / `verify_password` strictly inside `async with argon2_semaphore: await asyncio.to_thread(...)`, `MAX_PASSWORD_CHARS = 1024`, `generate_session_token` CSPRNG 32B, `hash_session_token` SHA-256, `hash_client_ip` HMAC-SHA256, `sign_resource_url_params` / `build_signed_resource_url` / `verify_resource_url_signature` binding `"{resource_type}:{resource_id}:{exp}"` with dedicated `ASSET_URL_SIGNING_KEY`, colon-delimiter rejection, constant-time `hmac.compare_digest` checked before expiry)
+- **Dual-Mode Auth & Migration Hook (`cd7227e`):**
+  - `backend/src/provena/auth/__init__.py`
+  - `backend/src/provena/auth/service.py` (`Principal`, `SessionResult`, `RegisterResult`, `LoginResult`, module-level `rebind_credential_owner` hook, `AuthService` with anonymous bootstrap/validate, Argon2id register/login with atomic workspace + conversation + `routing_configs` + `fallback_priorities` + credential-hook migration, in-place old-anon-session revocation, concurrent duplicate-email `IntegrityError` -> `422 VALIDATION_ERROR`, uniform login `401` + lazy dummy Argon2id verify, orphan-free anonymous `logout`)
+  - `backend/src/provena/auth/dependencies.py` (`SESSION_COOKIE_NAME = "provena_session"`, `set_session_cookie` / `clear_session_cookie`, strict transport-specific `extract_session_token`, exact `(scheme, hostname, port)` `verify_csrf_origin` guarding malformed port strings, right-hand `TRUSTED_PROXY_COUNT` `extract_client_ip`, `principal_owns_workspace`, `get_workspace_for_read`, `get_workspace_for_mutation`)
+- **FastAPI Bootstrap & v1 Routes (`1a6c5b9`):**
+  - `backend/pyproject.toml` (added `src/provena/api/**/*.py = ["TC001", "TC003"]` because FastAPI evaluates DI/Pydantic annotations at runtime)
+  - `backend/src/provena/main.py` (`create_app(settings=None, *, engine=None, storage=None, auth_service=None)` + module-level `app = create_app()`, `redirect_slashes=False`, deferred `load_settings()` inside lifespan, sanitized `X-Request-ID` middleware, outermost exact-origin `CORSMiddleware`, catalog-loaded `privacy_notices`, `register_exception_handlers`)
+  - `backend/src/provena/api/__init__.py`, `backend/src/provena/api/v1/__init__.py`
+  - `backend/src/provena/api/deps.py` (`SettingsDep`, `DbSessionDep`, `StorageDep`, `AuthServiceDep`, `Argon2SemaphoreDep`, `HeavyTaskSemaphoreDep`, `CsrfCheckDep`, `OptionalPrincipalDep`, `PrincipalDep` — ends auth lookup read TX immediately so routes open clean write TXs)
+  - `backend/src/provena/api/router.py` (`/api/v1` aggregator)
+  - `backend/src/provena/api/v1/health.py` (`GET /health` strictly DB-free; `GET /ready` verifying DB ping, `pgvector` `extversion`, `SUPPORTED_INDEXED_EMBEDDING_DIMS` partial HNSW indexes on `chunk_embeddings`, and storage write/read/delete probe returning `200`/`503`)
+  - `backend/src/provena/api/v1/auth.py` (`POST /auth/session`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`)
+  - `backend/src/provena/api/v1/workspaces.py` (`GET /workspaces` with single-query aggregated `document_count`/`ready_document_count`, `POST /workspaces`, `PATCH /workspaces/{workspace_id}` respecting `model_fields_set` + `403 DEMO_READ_ONLY`, `DELETE /workspaces/{workspace_id}` running `storage.delete_prefix` before DB commit)
+- **Docker Compose Healthcheck (`5d0fa2d`):**
+  - `docker-compose.yml` (uncommented `backend.healthcheck` probing strictly DB-free `http://127.0.0.1:8000/api/v1/health`)
+- **TDD Unit & Integration Tests (`7a9b88a`):**
+  - `backend/tests/unit/test_storage_local.py`, `test_storage_s3.py`, `test_security.py`, `test_auth_service.py`, `test_health_api.py`
+  - `backend/tests/integration/test_auth_and_workspaces.py` (parametrized across both `cookie` and `bearer`)
+- **Progress Log (Commit 7):**
+  - `progress.md` (updated `Prompt 06` tracker row + appended this section)
+
+### Critical `P06 → P07` Contracts & Shared `app.state` Locations
+- **`rebind_credential_owner` Hook Signature & Transaction Contract (`backend/src/provena/auth/service.py`):**
+  ```python
+  RebindCredentialOwnerHook = Callable[[AsyncSession, UUID, UUID], Awaitable[int]]
+
+  async def rebind_credential_owner(
+      session: AsyncSession,
+      from_session_id: UUID,
+      to_user_id: UUID,
+  ) -> int:
+      ...
+  ```
+  - Invoked by `AuthService._migrate_owner_resources(...)` **inside the active atomic `async with session.begin():` transaction** during both `POST /api/v1/auth/register` and `POST /api/v1/auth/login` (when `merge_anonymous_workspaces=True` and caller is anonymous), right after migrating `workspaces`, `conversations`, `routing_configs`, and `fallback_priorities` (dropping colliding user rows on merge).
+  - Returns `int` count of rebound credentials (default `0`). Any raised exception rolls back the entire transaction (user insert, workspace/conversation/routing/fallback migrations, and old session revocation).
+  - `AuthService.__init__` accepts optional `rebind_hook: RebindCredentialOwnerHook | None = None` and otherwise resolves the module-level `rebind_credential_owner` dynamically (supports both DI wiring and `monkeypatch.setattr`).
+  - Old anonymous `user_sessions` rows are **revoked in place** (randomized dead `session_token_hash` + `expires_at = now - 1s`) rather than `DELETE`d so un-migrated `ON DELETE CASCADE` rows tied to `owner_session_id` are never silently wiped.
+- **Shared Semaphores & Runtime State (`app.state` in `backend/src/provena/main.py` lifespan):**
+  - `app.state.heavy_task_semaphore = asyncio.Semaphore(1)` (DI: `HeavyTaskSemaphoreDep`) — serialize heavy PDF parsing, upload probes, lazy page renders, and WeasyPrint subprocess exports; **never** hold across outbound HTTP or pacing sleeps.
+  - `app.state.argon2_semaphore = asyncio.Semaphore(1)` (DI: `Argon2SemaphoreDep`) — serializes all `argon2-cffi` calls via `asyncio.to_thread`.
+  - Other state: `app.state.settings`, `app.state.engine`, `app.state.session_factory`, `app.state.storage`, `app.state.password_hasher`, `app.state.auth_service`, `app.state.privacy_notices`.
+- **CORS Headers (`main.py`):** Exact `PUBLIC_FRONTEND_ORIGIN`, `allow_credentials=(origin != "*" and auth_transport == "cookie")`, `allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Internal-Wakeup-Token"]`, `expose_headers=["X-Request-ID", "Retry-After", "Content-Disposition"]`.
+- **Approved Refinements Applied:**
+  1. Explicit `expose_headers` / `allow_headers` for cross-origin `bearer` `fetch()` clients.
+  2. Orphan-free storage cleanup ordering: `DELETE /workspaces/{id}` and anonymous `POST /auth/logout` invoke `storage.delete_prefix(f"workspaces/{ws_id}/")` **before** committing DB deletion so transient storage failures remain cleanly retryable.
+  3. Atomic migration of `routing_configs` & `fallback_priorities` (skipping/dropping colliding `(role)` or `(role_group, priority_order)` rows on `login(merge=True)`).
+  4. Concurrent duplicate-email `IntegrityError` (`sqlstate=23505`) mapped cleanly to `ProvenaValidationError` (`422 VALIDATION_ERROR`).
+  5. Bugs caught by TDD & fixed: malformed port in spoofed `Origin: http://localhost:3000.evil.com` (`ValueError` → `403 FORBIDDEN`), `get_optional_principal` ending read TX immediately before route write TXs, extracting `user` scalars before `rollback()` in `AuthService.login` (preventing `MissingGreenlet`), and lexical cursor pagination in fake S3 unit test.
+
+### Verification Commands & Pass Outputs (Captured Live Inside `backend/.venv`)
+```text
+TDD Red Phase (pre-implementation):
+  uv run pytest tests/unit/test_storage_local.py tests/unit/test_storage_s3.py tests/unit/test_security.py tests/unit/test_auth_service.py tests/unit/test_health_api.py tests/integration/test_auth_and_workspaces.py -v
+    -> 6 collection errors (ModuleNotFoundError for storage, core.security, auth, main; exit=1)
+
+Isolated Test Postgres: pgvector/pgvector:0.8.7-pg17 on 127.0.0.1:55432
+  docker compose --env-file .env.docker.example config --quiet -> compose_cfg=0
+  docker compose --env-file .env.docker.example up -d --wait postgres -> Healthy (pg_up=0)
+  uv run alembic upgrade head -> Running upgrade -> 0001_initial_schema (alembic_exit=0)
+
+Final Green Verification:
+  uv run pytest tests/unit tests/integration -v -> 218 passed, 1 skipped in 10.79s (pytest_exit=0)
+    (1 skipped: Windows unprivileged symlink test in test_storage_local.py:178; active on Linux/Docker)
+  uv run ruff check src tests                   -> All checks passed! (ruff_check=0)
+  uv run ruff format --check src tests          -> 56 files already formatted (ruff_fmt=0)
+  uv run mypy src/provena                       -> Success: no issues found in 36 source files (mypy=0)
+
+Teardown & Hygiene:
+  docker compose --env-file .env.docker.example down -v -> down_v_exit=0 (zero provena containers/volumes remain)
+  root_venv=False
+  env_files=.env.cloud.example, .env.docker.example
+  source/config/test UTF-8 no-BOM & LF hygiene: 24/24 clean (only ignored __pycache__/*.pyc flagged in recursive scan)
+```
+*(Pre-existing `pytest-asyncio` `PytestDeprecationWarning: asyncio_default_fixture_loop_scope is unset` from `P01` remains unchanged. Zero browser automation invoked; zero `git push` executed; `frontend/` and `uv.lock` untouched.)*
+
+### Atomic Local Commits
+- **Commit 1:** `ce4c58b` — `feat(storage): add ObjectStorage ABC, atomic local adapter, and path-style S3 adapter`
+- **Commit 2:** `52c0e19` — `feat(security): add semaphore-guarded Argon2id, SHA-256 session tokens, and HMAC URL signing`
+- **Commit 3:** `cd7227e` — `feat(auth): add dual-mode auth service, CSRF/owner guards, and rebind_credential_owner hook`
+- **Commit 4:** `1a6c5b9` — `feat(api): add create_app factory, health/ready, auth, and workspace routes`
+- **Commit 5:** `5d0fa2d` — `chore(docker): enable DB-free /api/v1/health check in docker-compose.yml`
+- **Commit 6:** `7a9b88a` — `test(backend): add P06 unit and dual-transport Postgres integration tests`
+- **Commit 7:** `progress.md` itself lands in Commit 7 with message `docs(progress): log P06 completion and P07 handoff notes` (SHA visible in `git log`; intentionally not self-referenced here).
+
+### Handoff Notes for `Prompt 07` (`P07`)
+1. **Plug Into `rebind_credential_owner`:** Implement the BYOK AES-256-GCM envelope-crypto half inside `core/security.py` (`BYOK_KEK_KEYS`, `BYOK_ACTIVE_KEK_VERSION`, `BYOK_FINGERPRINT_KEY`, immutable AAD `owner_type:owner_id:provider_id:kek_version`, DEK re-wrap helper) and wire `rebind_credential_owner(session, from_session_id, to_user_id)` in `providers/credentials.py` (passed into `AuthService(rebind_hook=...)` in `main.py` or overriding the module hook) so anonymous→user upgrades transactionally decrypt under `session:<sid>:<provider_id>:<kek_version>` and re-wrap under `user:<uid>:<provider_id>:<kek_version>`.
+2. **Handle Colliding `provider_credentials` on `login(merge=True)`:** Like `routing_configs` and `fallback_priorities`, check existing `(owner_user_id, provider_id)` rows on merge so merging a second anonymous session never triggers a unique-index `IntegrityError`.
+3. **Never Map `PROVIDER_AUTH_FAILED` to `401`:** Keep using `ProviderAuthFailedError` (`502`) and `200 { ok: false, ... }` for `POST /providers/{id}/test` so frontend `bearer` sessions are never wiped.
+4. **Local-Mode Range CORS Reminder (`P17`):** `CORSMiddleware` currently exposes `["X-Request-ID", "Retry-After", "Content-Disposition"]`; revisit adding `Accept-Ranges` / `Content-Range` if `P17` cross-origin `local` signed Range fetches require reading them in JS.
+5. **Test-Harness Note:** When asserting HTTP `500` `ErrorEnvelope` responses via `httpx.AsyncClient(ASGITransport(...))`, pass `raise_app_exceptions=False`. Continue running all `uv`/`alembic`/`pytest`/`ruff`/`mypy` commands strictly inside `g:\programming\provena\backend` (`backend/.venv`; zero root `.venv`), using `POSTGRES_PORT=55432` if `5432` is busy.
