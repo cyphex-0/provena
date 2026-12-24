@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import Link from "next/link";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,7 @@ describe("UI primitives", () => {
 
     rerender(
       <Button asChild variant="outline">
-        <a href="/documents">Open library</a>
+        <Link href="/documents">Open library</Link>
       </Button>,
     );
     expect(screen.getByRole("link", { name: "Open library" })).toHaveAttribute(
