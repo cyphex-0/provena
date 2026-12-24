@@ -767,7 +767,12 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
 
         page_count = 0
         if doc_type == "digital":
-            page_count = await probe_pdf_integrity(tmp_path, semaphore=heavy_sem)
+            page_count = await probe_pdf_integrity(
+                tmp_path,
+                semaphore=heavy_sem,
+                isolation_mode=settings.PDF_ISOLATION_MODE,
+                max_total_pages=settings.MAX_TOTAL_PAGES_PER_DOC,
+            )
 
         dedup = await check_duplicate_or_conflict(
             db,
@@ -883,7 +888,12 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
 
         page_count = 0
         if doc_type == "digital":
-            page_count = await probe_pdf_integrity(tmp_path, semaphore=heavy_sem)
+            page_count = await probe_pdf_integrity(
+                tmp_path,
+                semaphore=heavy_sem,
+                isolation_mode=settings.PDF_ISOLATION_MODE,
+                max_total_pages=settings.MAX_TOTAL_PAGES_PER_DOC,
+            )
 
         dedup = await check_duplicate_or_conflict(
             db,

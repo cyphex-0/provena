@@ -6,23 +6,25 @@ import hashlib
 import os
 import re
 import tempfile
-import threading
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
 
-import pypdfium2  # type: ignore[import-untyped]
 from sqlalchemy import select
 
 from provena.core.errors import (
-    EncryptedOrCorruptedFileError,
     FileTooLargeError,
     TooManyFilesError,
     UnsupportedFileTypeError,
 )
 from provena.db.models.document import Document
+from provena.ingestion.pdf_worker import (
+    _PDFIUM_LOCK,  # noqa: F401
+    PdfIsolationMode,
+    probe_pdf_async,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -67,9 +69,6 @@ _BINARY_SIGNATURES: tuple[bytes, ...] = (
     b"\x1f\x8b",
     b"RIFF",
 )
-
-# pypdfium2 is strictly NOT thread-safe even across distinct documents.
-_PDFIUM_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -240,36 +239,23 @@ def validate_batch_count(count: int, *, max_files_per_batch: int) -> None:
         raise TooManyFilesError(msg)
 
 
-def _probe_pdf_sync(pdf_path: Path) -> int:
-    """Synchronously open and validate a PDF from disk under the global PDFium lock."""
-    with _PDFIUM_LOCK:
-        doc: pypdfium2.PdfDocument | None = None
-        try:
-            doc = pypdfium2.PdfDocument(str(pdf_path))
-            page_count = len(doc)
-            if page_count <= 0:
-                msg = "PDF contains no readable pages."
-                raise EncryptedOrCorruptedFileError(msg)  # noqa: TRY301
-        except EncryptedOrCorruptedFileError:
-            raise
-        except Exception as exc:
-            msg = "Cannot read encrypted/corrupted PDF file."
-            raise EncryptedOrCorruptedFileError(msg) from exc
-        else:
-            return page_count
-        finally:
-            if doc is not None:
-                doc.close()
-
-
 async def probe_pdf_integrity(
     pdf_path: Path,
     *,
     semaphore: asyncio.Semaphore,
+    isolation_mode: PdfIsolationMode = "subprocess",
+    timeout_seconds: float = 30.0,
+    max_total_pages: int | None = None,
 ) -> int:
-    """Probe PDF encryption/corruption from a disk path under the shared heavy-task semaphore."""
-    async with semaphore:
-        return await asyncio.to_thread(_probe_pdf_sync, pdf_path)
+    """Probe PDF encryption/corruption via pdf_worker under the shared heavy-task semaphore."""
+    result = await probe_pdf_async(
+        pdf_path,
+        semaphore=semaphore,
+        isolation_mode=isolation_mode,
+        timeout_seconds=timeout_seconds,
+        max_total_pages=max_total_pages,
+    )
+    return result.page_count
 
 
 async def stream_to_temp_file(
