@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from provena.api.router import api_router
 from provena.auth.service import AuthService
 from provena.auth.turnstile import TurnstileVerifier
+from provena.chat.cancellation import ChatCancellationRegistry
 from provena.core.config import Settings, load_settings
 from provena.core.errors import register_exception_handlers
 from provena.core.logging import (
@@ -232,6 +233,7 @@ def _build_lifespan(  # noqa: PLR0913, PLR0915 — explicit DI overrides for tes
         app_instance.state.demo_concurrency_limiter = resolved_concurrency
         app_instance.state.demo_guard = resolved_demo_guard
         app_instance.state.model_router = resolved_model_router
+        app_instance.state.chat_cancellation_registry = ChatCancellationRegistry()
         app_instance.state.job_wakeup_event = resolved_wakeup_event
         app_instance.state.job_runner = resolved_job_runner
         app_instance.state.heavy_task_semaphore = heavy_task_semaphore
@@ -239,6 +241,8 @@ def _build_lifespan(  # noqa: PLR0913, PLR0915 — explicit DI overrides for tes
         app_instance.state.privacy_notices = resolved_catalog.privacy_notices()
         app_instance.state.sse_poll_interval_seconds = 0.5
         app_instance.state.sse_heartbeat_interval_seconds = 15.0
+        app_instance.state.chat_disconnect_poll_seconds = 0.05
+        app_instance.state.chat_heartbeat_interval_seconds = 15.0
 
         runner_task: asyncio.Task[None] | None = None
         if start_job_runner and resolved_settings.JOB_RUNNER_MODE == "inprocess_db":
