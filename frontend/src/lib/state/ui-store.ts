@@ -10,9 +10,18 @@ export interface TurnstileState {
   error: string | null;
 }
 
+export interface PendingStarterPrompt {
+  workspaceId: string;
+  starterId: string;
+  promptText: string;
+  badgeType: string;
+  isCached: boolean;
+}
+
 export interface UiStoreState {
   activeWorkspaceId: string | null;
   activeConversationId: string | null;
+  pendingStarterPrompt: PendingStarterPrompt | null;
   sidebarCollapsed: boolean;
   inspectorOpen: boolean;
   inspectorTab: InspectorTab;
@@ -20,6 +29,8 @@ export interface UiStoreState {
   turnstile: TurnstileState;
   setActiveWorkspaceId: (workspaceId: string | null) => void;
   setActiveConversationId: (conversationId: string | null) => void;
+  setPendingStarterPrompt: (payload: PendingStarterPrompt | null) => void;
+  consumePendingStarterPrompt: () => PendingStarterPrompt | null;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   openInspector: (tab?: InspectorTab) => void;
@@ -44,9 +55,10 @@ const initialTurnstile: TurnstileState = {
  * In-memory Zustand UI state store (no browser persistence — keeps storage strictly
  * isolated to the `bearer` session auth store and avoids SSR hydration mismatches).
  */
-export const useUiStore = create<UiStoreState>()((set) => ({
+export const useUiStore = create<UiStoreState>()((set, get) => ({
   activeWorkspaceId: null,
   activeConversationId: null,
+  pendingStarterPrompt: null,
   sidebarCollapsed: false,
   inspectorOpen: false,
   inspectorTab: "source",
@@ -55,6 +67,14 @@ export const useUiStore = create<UiStoreState>()((set) => ({
 
   setActiveWorkspaceId: (workspaceId) => set({ activeWorkspaceId: workspaceId }),
   setActiveConversationId: (conversationId) => set({ activeConversationId: conversationId }),
+  setPendingStarterPrompt: (payload) => set({ pendingStarterPrompt: payload }),
+  consumePendingStarterPrompt: () => {
+    const current = get().pendingStarterPrompt;
+    if (current !== null) {
+      set({ pendingStarterPrompt: null });
+    }
+    return current;
+  },
 
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
@@ -93,6 +113,7 @@ export const useUiStore = create<UiStoreState>()((set) => ({
     set({
       activeWorkspaceId: null,
       activeConversationId: null,
+      pendingStarterPrompt: null,
       sidebarCollapsed: false,
       inspectorOpen: false,
       inspectorTab: "source",
