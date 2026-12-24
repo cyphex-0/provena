@@ -102,11 +102,12 @@ export function useDocumentPageDetail(
     if (!documentId || pageNumber === null || pageNumber < 1) {
       return null;
     }
-    await queryClient.invalidateQueries({ queryKey, exact: true });
+    await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
     return queryClient.fetchQuery({
       queryKey,
       queryFn: () => getDocumentPageDetail(documentId, pageNumber),
       staleTime: 0,
+      retry: false,
     });
   }, [documentId, pageNumber, queryClient, queryKey]);
 
