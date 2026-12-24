@@ -7,3 +7,4 @@ test-results
 package-lock.json
 next-env.d.ts
 public/pdf.worker.min.mjs
+src/lib/api/generated
