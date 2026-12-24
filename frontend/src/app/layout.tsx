@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { QueryProvider } from "@/lib/state/query-provider";
 
 import "./globals.css";
 
@@ -49,10 +50,12 @@ export default async function RootLayout({
     >
       <body className="bg-background text-foreground min-h-screen font-sans antialiased">
         <ThemeProvider nonce={nonce}>
-          <TooltipProvider delayDuration={300}>
-            {children}
-            <Toaster />
-          </TooltipProvider>
+          <QueryProvider>
+            <TooltipProvider delayDuration={300}>
+              {children}
+              <Toaster />
+            </TooltipProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>
