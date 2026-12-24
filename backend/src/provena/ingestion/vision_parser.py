@@ -1390,7 +1390,7 @@ async def _record_page_failure(
     )
 
 
-async def parse_vision_pages(  # noqa: PLR0913
+async def parse_vision_pages(  # noqa: C901, PLR0913
     pages: Sequence[VisionPageInput],
     *,
     workspace_id: UUID,
@@ -1411,6 +1411,8 @@ async def parse_vision_pages(  # noqa: PLR0913
     max_output_tokens: int = DEFAULT_VISION_MAX_OUTPUT_TOKENS,
     blur_threshold: float = DEFAULT_BLUR_LAPLACIAN_THRESHOLD,
     sleep_fn: SleepFn = asyncio.sleep,
+    should_cancel: Callable[[], Awaitable[bool]] | None = None,
+    on_page_done: Callable[[VisionPageResult], Awaitable[None]] | None = None,
 ) -> VisionBatchResult:
     """Process Vision pages sequentially with cap enforcement, RPM pacing, and fault isolation."""
     effective_cap = await _resolve_effective_vision_cap(
@@ -1440,6 +1442,9 @@ async def parse_vision_pages(  # noqa: PLR0913
     hit_limit = False
 
     for page_input in sorted(pages, key=lambda p: p.page_number):
+        if should_cancel is not None and await should_cancel():
+            raise asyncio.CancelledError
+
         if effective_cap is not None and attempted_calls >= effective_cap:
             hit_limit = True
             if session_factory is not None:
@@ -1450,18 +1455,21 @@ async def parse_vision_pages(  # noqa: PLR0913
                     page_number=page_input.page_number,
                     triage_reason=page_input.triage_reason,
                 )
-            results.append(
-                VisionPageResult(
-                    page_number=page_input.page_number,
-                    status="pending_vision_limit",
-                    triage_reason=page_input.triage_reason,
-                )
+            limit_res = VisionPageResult(
+                page_number=page_input.page_number,
+                status="pending_vision_limit",
+                triage_reason=page_input.triage_reason,
             )
+            results.append(limit_res)
+            if on_page_done is not None:
+                await on_page_done(limit_res)
             continue
 
         # Sequential RPM pacing strictly between calls with semaphore RELEASED.
         if attempted_calls > 0 and pacing_seconds > 0.0:
             await sleep_fn(pacing_seconds)
+            if should_cancel is not None and await should_cancel():
+                raise asyncio.CancelledError
 
         attempted_calls += 1
         try:
@@ -1502,6 +1510,8 @@ async def parse_vision_pages(  # noqa: PLR0913
                 session_factory=session_factory,
             )
         results.append(res)
+        if on_page_done is not None:
+            await on_page_done(res)
 
     return VisionBatchResult(
         pages=tuple(results),
