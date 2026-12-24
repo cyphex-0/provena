@@ -348,7 +348,15 @@ def _compute_blur_metrics(rgb_img: Image.Image) -> tuple[float, float, float]:
             )
             lap = gray.filter(lap_kernel)
             try:
-                lap_var = float(ImageStat.Stat(lap).var[0])
+                # Pillow leaves the 1px outer border unfiltered, skewing variance on white margins.
+                if lap.width > 4 and lap.height > 4:  # noqa: PLR2004
+                    interior = lap.crop((1, 1, lap.width - 1, lap.height - 1))
+                    try:
+                        lap_var = float(ImageStat.Stat(interior).var[0])
+                    finally:
+                        interior.close()
+                else:
+                    lap_var = float(ImageStat.Stat(lap).var[0])
             finally:
                 lap.close()
             edges = gray.filter(ImageFilter.FIND_EDGES)
