@@ -100,6 +100,7 @@ export interface RightInspectorSlotProps {
   tab: InspectorTab;
   activeCitation: CitationPayload | null;
   activeTraceMessageId: string | null;
+  streamingTraceMessageId?: string | null;
   streamingTraceSteps: TraceStepPayload[];
   isTraceStreaming: boolean;
   workspaceId: string | null;

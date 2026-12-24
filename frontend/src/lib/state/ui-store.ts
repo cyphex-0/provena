@@ -27,6 +27,7 @@ export interface UiStoreState {
   inspectorTab: InspectorTab;
   activeCitation: CitationPayload | null;
   activeTraceMessageId: string | null;
+  streamingTraceMessageId: string | null;
   streamingTraceSteps: TraceStepPayload[];
   isTraceStreaming: boolean;
   turnstile: TurnstileState;
@@ -42,6 +43,7 @@ export interface UiStoreState {
   setActiveCitation: (citation: CitationPayload | null) => void;
   selectCitation: (citation: CitationPayload) => void;
   openTraceForMessage: (messageId: string | null) => void;
+  setStreamingTraceMessageId: (messageId: string | null) => void;
   setStreamingTraceSteps: (steps: TraceStepPayload[]) => void;
   appendStreamingTraceStep: (step: TraceStepPayload) => void;
   setTraceStreaming: (streaming: boolean) => void;
@@ -72,6 +74,7 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
   inspectorTab: "source",
   activeCitation: null,
   activeTraceMessageId: null,
+  streamingTraceMessageId: null,
   streamingTraceSteps: [],
   isTraceStreaming: false,
   turnstile: initialTurnstile,
@@ -112,6 +115,7 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
       inspectorOpen: true,
       inspectorTab: "trace",
     }),
+  setStreamingTraceMessageId: (messageId) => set({ streamingTraceMessageId: messageId }),
   setStreamingTraceSteps: (steps) => set({ streamingTraceSteps: steps }),
   appendStreamingTraceStep: (step) =>
     set((state) => {
@@ -121,7 +125,8 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
       return { streamingTraceSteps: next };
     }),
   setTraceStreaming: (streaming) => set({ isTraceStreaming: streaming }),
-  clearStreamingTrace: () => set({ streamingTraceSteps: [], isTraceStreaming: false }),
+  clearStreamingTrace: () =>
+    set({ streamingTraceMessageId: null, streamingTraceSteps: [], isTraceStreaming: false }),
 
   requireTurnstile: () =>
     set((state) => ({
@@ -147,6 +152,7 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
       inspectorTab: "source",
       activeCitation: null,
       activeTraceMessageId: null,
+      streamingTraceMessageId: null,
       streamingTraceSteps: [],
       isTraceStreaming: false,
       turnstile: initialTurnstile,

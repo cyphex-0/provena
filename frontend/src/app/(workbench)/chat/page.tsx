@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { ChatWorkbench } from "@/components/chat/chat-workbench";
+import { ChatInspectorSlot } from "@/components/inspector/chat-inspector-slot";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function ChatWorkbenchFallback() {
@@ -16,7 +16,7 @@ function ChatWorkbenchFallback() {
 export default function ChatWorkbenchPage() {
   return (
     <Suspense fallback={<ChatWorkbenchFallback />}>
-      <ChatWorkbench />
+      <ChatInspectorSlot />
     </Suspense>
   );
 }

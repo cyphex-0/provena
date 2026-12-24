@@ -101,6 +101,7 @@ export function ChatWorkbench({
   const inspectorTab = useUiStore((s) => s.inspectorTab);
   const activeCitation = useUiStore((s) => s.activeCitation);
   const activeTraceMessageId = useUiStore((s) => s.activeTraceMessageId);
+  const streamingTraceMessageId = useUiStore((s) => s.streamingTraceMessageId);
   const streamingTraceSteps = useUiStore((s) => s.streamingTraceSteps);
   const isTraceStreaming = useUiStore((s) => s.isTraceStreaming);
   const closeInspector = useUiStore((s) => s.closeInspector);
@@ -419,6 +420,7 @@ export function ChatWorkbench({
               switch (event.event) {
                 case "meta": {
                   activeStreamingServerMsgIdRef.current = event.data.message_id;
+                  useUiStore.getState().setStreamingTraceMessageId(event.data.message_id);
                   setLocalMessages((prev) =>
                     prev.map((msg) =>
                       msg.id === assistantLocalId
@@ -708,6 +710,7 @@ export function ChatWorkbench({
     tab: inspectorTab,
     activeCitation,
     activeTraceMessageId,
+    streamingTraceMessageId,
     streamingTraceSteps,
     isTraceStreaming,
     workspaceId,
