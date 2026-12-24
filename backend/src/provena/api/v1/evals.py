@@ -264,6 +264,59 @@ class EvalResultPatchRequest(BaseModel):
     root_cause_note: str | None = None
 
 
+class EvalCompareMetricsResponse(BaseModel):
+    total_cases: int
+    completed_cases: int
+    retrieval_recall: float | None
+    document_recall: float | None
+    page_recall: float | None
+    citation_hit_rate: float | None
+    faithfulness: float | None
+    answer_correctness: float | None
+    abstain_accuracy: float | None
+    abstain_precision: float | None
+    abstain_recall: float | None
+    avg_inference_latency_ms: float | None
+    avg_pacing_delay_ms: float | None
+    avg_judge_latency_ms: float | None
+    total_cost_usd: float
+
+
+class EvalCompareRunSideResponse(EvalCompareMetricsResponse):
+    id: str
+    dataset_id: str
+    pipeline_mode: str
+    status: str
+    avg_retrieval_recall: float | None
+    avg_faithfulness: float | None
+    avg_answer_correctness: float | None
+    started_at: str | None
+    completed_at: str | None
+
+
+class EvalCompareDeltasResponse(BaseModel):
+    retrieval_recall: float | None
+    faithfulness: float | None
+    answer_correctness: float | None
+    abstain_accuracy: float | None
+    avg_inference_latency_ms: float | None
+    total_cost_usd: float
+
+
+class EvalCompareCategoryResponse(BaseModel):
+    case_count: int
+    baseline: EvalCompareMetricsResponse
+    candidate: EvalCompareMetricsResponse
+    deltas: EvalCompareDeltasResponse
+
+
+class EvalCompareResponse(BaseModel):
+    baseline: EvalCompareRunSideResponse
+    candidate: EvalCompareRunSideResponse
+    deltas: EvalCompareDeltasResponse
+    by_category: dict[str, EvalCompareCategoryResponse]
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -909,19 +962,20 @@ async def get_eval_run_detail(  # noqa: PLR0913, PLR0917
     )
 
 
-@router.get("/eval/compare")
+@router.get("/eval/compare", response_model=EvalCompareResponse)
 async def compare_runs(
     baseline_run_id: UUID,
     candidate_run_id: UUID,
     db: DbSessionDep,
     principal: PrincipalDep,
-) -> dict[str, Any]:
-    return await compare_eval_runs(
+) -> EvalCompareResponse:
+    result = await compare_eval_runs(
         db,
         baseline_run_id=baseline_run_id,
         candidate_run_id=candidate_run_id,
         principal=principal,
     )
+    return EvalCompareResponse.model_validate(result)
 
 
 @router.patch("/eval/results/{result_id}", response_model=EvalResultItem)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Annotated, Any, Literal
+from datetime import date, datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -14,6 +14,13 @@ from provena.api.deps import (
     DbSessionDep,
     PrincipalDep,
     SettingsDep,
+)
+from provena.core.config import (
+    EmbeddingProfileConfig,
+    ModelConfig,
+    ModelRate,
+    PrivacyTier,
+    VisionPageRate,
 )
 from provena.providers.credentials import (
     CooldownEntry,
@@ -194,6 +201,35 @@ class UsageResponse(BaseModel):
     by_provider: list[ProviderUsageRowResponse]
 
 
+class PublicProviderResponse(BaseModel):
+    id: str
+    display_name: str
+    adapter_kind: str
+    base_url: str | None
+    supports_byok: bool
+    supports_system_key: bool
+    has_system_key: bool
+    supports_data_collection_deny: bool
+    requires_custom_base_url: bool
+    privacy_tier: PrivacyTier
+    privacy_notice: str
+
+
+class PricingSummaryResponse(BaseModel):
+    currency: str
+    snapshot_date: date
+    model_rates: dict[str, ModelRate]
+    vision_page_rates: dict[str, VisionPageRate]
+
+
+class ProviderCatalogResponse(BaseModel):
+    providers: list[PublicProviderResponse]
+    models: list[ModelConfig]
+    embedding_profiles: list[EmbeddingProfileConfig]
+    supported_indexed_embedding_dims: list[int]
+    pricing_summary: PricingSummaryResponse
+
+
 def _to_card_response(card: CredentialCard) -> CredentialCardResponse:
     return CredentialCardResponse(**card.__dict__)
 
@@ -235,9 +271,9 @@ def _to_usage_row_response(row: ProviderUsageRow) -> ProviderUsageRowResponse:
     return ProviderUsageRowResponse(**row.__dict__)
 
 
-@router.get("/catalog")
-async def read_provider_catalog(catalog: CatalogServiceDep) -> dict[str, Any]:
-    return catalog.to_public_payload()
+@router.get("/catalog", response_model=ProviderCatalogResponse)
+async def read_provider_catalog(catalog: CatalogServiceDep) -> ProviderCatalogResponse:
+    return ProviderCatalogResponse.model_validate(catalog.to_public_payload())
 
 
 @router.get("/settings", response_model=ProviderSettingsResponse)
