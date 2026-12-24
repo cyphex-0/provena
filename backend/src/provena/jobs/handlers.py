@@ -12,6 +12,7 @@ from provena.jobs.repository import (
     ContinueVisionPayload,
     IngestDocumentPayload,
     ReindexWorkspacePayload,
+    RunEvalPayload,
 )
 
 if TYPE_CHECKING:
@@ -121,16 +122,18 @@ async def _handle_reindex_workspace(ctx: JobExecutionContext) -> None:
     await run_workspace_reindex(ctx, payload)
 
 
-async def _handle_run_eval_placeholder(_ctx: JobExecutionContext) -> None:
-    msg = "Evaluation runner handler is not implemented until P18."
-    raise NotImplementedError(msg)
+async def _handle_run_eval(ctx: JobExecutionContext) -> None:
+    from provena.evaluation.runner import run_eval_job  # noqa: PLC0415
+
+    payload = RunEvalPayload.model_validate(ctx.job.payload_json)
+    await run_eval_job(ctx, payload)
 
 
 def build_default_handler_registry() -> JobHandlerRegistry:
-    """Create the default handler registry wired to the P13 ingestion and reindex handlers."""
+    """Create the default handler registry wired to the P13/P18 job handlers."""
     registry = JobHandlerRegistry()
     registry.register("ingest_document", _handle_ingest_document)
     registry.register("continue_vision", _handle_continue_vision)
     registry.register("reindex_workspace", _handle_reindex_workspace)
-    registry.register("run_eval", _handle_run_eval_placeholder)
+    registry.register("run_eval", _handle_run_eval)
     return registry

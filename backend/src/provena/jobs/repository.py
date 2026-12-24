@@ -64,6 +64,18 @@ class ReindexWorkspacePayload(BaseModel):
     owner_session_id: UUID | None = None
 
 
+class RunEvalPayload(BaseModel):
+    """Strict payload schema for ``run_eval`` sequential checkpointed jobs."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    run_id: UUID
+    dataset_id: UUID
+    workspace_id: UUID
+    owner_user_id: UUID | None = None
+    owner_session_id: UUID | None = None
+
+
 @dataclass(frozen=True)
 class ClaimedJob:
     """Immutable snapshot of a job leased via ``SELECT ... FOR UPDATE SKIP LOCKED``."""
@@ -373,6 +385,59 @@ async def request_cancel_document_jobs(
         job.updated_at = ts
     await session.flush()
     return rows[0].id
+
+
+async def request_cancel_eval_jobs(
+    session: AsyncSession,
+    *,
+    run_id: UUID,
+    now: datetime | None = None,
+) -> tuple[UUID | None, bool]:
+    """Cooperatively cancel queued/running ``run_eval`` jobs for ``run_id``.
+
+    Queued jobs transition immediately to ``cancelled``. Running jobs keep
+    ``status='running'`` with ``progress_json['cancel_requested'] = True`` so
+    ``JobRunner`` finishes the current row checkpoint and transitions the job
+    cleanly to ``cancelled`` via ``mark_job_cancelled``.
+
+    Returns ``(primary_job_id, had_running_job)``.
+    """
+    ts = _utc_now(now)
+    rows = (
+        (
+            await session.execute(
+                select(BackgroundJob)
+                .where(
+                    BackgroundJob.target_id == run_id,
+                    BackgroundJob.job_type == "run_eval",
+                    BackgroundJob.status.in_(("queued", "running")),
+                )
+                .order_by(BackgroundJob.created_at.desc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return None, False
+
+    had_running = False
+    for job in rows:
+        merged = dict(job.progress_json or {})
+        merged["cancel_requested"] = True
+        job.progress_json = merged
+        job.updated_at = ts
+        if job.status == "running":
+            had_running = True
+        else:
+            job.status = "cancelled"
+            job.lease_owner = None
+            job.lease_expires_at = None
+            job.heartbeat_at = None
+            job.next_run_at = None
+    await session.flush()
+    return rows[0].id, had_running
 
 
 async def complete_job(
