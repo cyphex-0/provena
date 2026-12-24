@@ -143,6 +143,7 @@ async def test_ingestion_sse_events_conform_strictly_to_contract_schema(
         assert len(frames) >= 2
         event_names = {f["event"] for f in frames}
         assert "doc_status" in event_names
+        assert "page_progress" in event_names
         assert "heartbeat" in event_names
         for frame in frames:
             validator.validate(frame)
