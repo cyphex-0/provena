@@ -1,10 +1,22 @@
+import { Suspense } from "react";
+
+import { ChatWorkbench } from "@/components/chat/chat-workbench";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function ChatWorkbenchFallback() {
+  return (
+    <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-4 px-6 py-8">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-24 w-full rounded-xl" />
+      <Skeleton className="h-24 w-4/5 rounded-xl" />
+    </div>
+  );
+}
+
 export default function ChatWorkbenchPage() {
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-foreground text-xl font-semibold tracking-tight">Chat Workbench</h1>
-      <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
-        Analytical conversation pane and dual-tab source inspector connect here in the next phase.
-      </p>
-    </div>
+    <Suspense fallback={<ChatWorkbenchFallback />}>
+      <ChatWorkbench />
+    </Suspense>
   );
 }
