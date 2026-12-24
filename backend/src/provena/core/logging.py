@@ -75,7 +75,7 @@ _DSN_PASSWORD_RE = re.compile(
     r"([a-zA-Z][a-zA-Z0-9+.\-]*://[^:/\s@]*:)[^@/\s]+(@)",
 )
 _PROVIDER_TOKEN_RE = re.compile(
-    r"\b(?:"
+    r"(?<![A-Za-z0-9])(?:"
     r"AIza[0-9A-Za-z\-_]{20,}"
     r"|sk-or-v1-[0-9A-Za-z\-_]{16,}"
     r"|sk-ant-[0-9A-Za-z\-_]{16,}"
@@ -83,7 +83,7 @@ _PROVIDER_TOKEN_RE = re.compile(
     r"|gsk_[0-9A-Za-z\-_]{16,}"
     r"|jina_[0-9A-Za-z\-_]{16,}"
     r"|cfut_[0-9A-Za-z\-_]{16,}"
-    r")\b"
+    r")(?![A-Za-z0-9\-_])"
 )
 
 

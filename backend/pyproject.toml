@@ -105,4 +105,5 @@ markers = [
     "unit: fast isolated unit tests with no database or network",
     "integration: tests requiring Postgres/pgvector or local services",
     "contract: OpenAPI snapshot and SSE JSON Schema parity tests",
+    "linux_weasyprint: tests requiring native Linux Pango/HarfBuzz/Cairo libs for WeasyPrint",
 ]
