@@ -3,6 +3,7 @@
 FROM node:24.24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY scripts/sync-pdf-worker.mjs ./scripts/sync-pdf-worker.mjs
 RUN npm ci
 
 

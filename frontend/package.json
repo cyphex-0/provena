@@ -6,12 +6,25 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "postinstall": "node scripts/sync-pdf-worker.mjs",
+    "check:pdf-worker": "node scripts/sync-pdf-worker.mjs --check"
   },
   "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
+    "next-themes": "^0.4.6",
+    "pdfjs-dist": "6.5.438",
+    "radix-ui": "^1.9.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-pdf": "11.1.0",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
