@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import structlog
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -25,6 +25,7 @@ from provena.api.deps import (
     CsrfCheckDep,
     DbSessionDep,
     DemoGuardDep,
+    HeavyTaskSemaphoreDep,
     ModelRouterDep,
     PrincipalDep,
     SessionFactoryDep,
@@ -51,7 +52,7 @@ from provena.db.models.chat import (
     MessageCitation,
     TraceStep,
 )
-from provena.db.models.document import Document, DocumentChunk
+from provena.db.models.document import Document, DocumentChunk, DocumentPage
 from provena.db.models.ops import QuotaUsageDaily
 from provena.db.models.provider import ProviderCredential
 from provena.db.models.workspace import Workspace
@@ -60,6 +61,16 @@ from provena.demo.guard import (
     DEMO_GLOBAL_BUCKET_TYPE,
     get_execution_ceilings,
 )
+from provena.export.markdown_exporter import (
+    ExportCitationData,
+    ExportConversationData,
+    ExportMessageData,
+    build_message_export_data,
+    build_safe_attachment_disposition,
+    build_safe_export_filename,
+    export_conversation_markdown,
+)
+from provena.export.pdf_exporter import export_conversation_pdf
 from provena.providers.adapters.base import ProviderCallError
 from provena.providers.credentials import owner_from_principal
 from provena.retrieval.contracts import (
@@ -230,6 +241,12 @@ class TraceStepItem(BaseModel):
 class MessageTraceResponse(BaseModel):
     message_id: UUID
     steps: list[TraceStepItem]
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    format: Literal["markdown", "pdf"]
 
 
 def _utc_now() -> datetime:
@@ -1767,3 +1784,263 @@ async def get_message_trace(
             )
         )
     return MessageTraceResponse(message_id=message_id, steps=steps)
+
+
+async def _load_citation_doc_metadata(
+    db: AsyncSession,
+    cited_doc_ids: set[UUID],
+) -> tuple[dict[UUID, int | None], dict[tuple[UUID, int], str]]:
+    if not cited_doc_ids:
+        return {}, {}
+    doc_rows = (
+        await db.execute(
+            select(Document.id, Document.document_year).where(Document.id.in_(cited_doc_ids))
+        )
+    ).all()
+    doc_year_by_id = dict(doc_rows)
+    page_rows = (
+        await db.execute(
+            select(
+                DocumentPage.document_id,
+                DocumentPage.page_number,
+                DocumentPage.extraction_mode,
+            ).where(DocumentPage.document_id.in_(cited_doc_ids))
+        )
+    ).all()
+    page_mode_by_key = {
+        (p_doc_id, p_num): p_mode for p_doc_id, p_num, p_mode in page_rows if p_mode
+    }
+    return doc_year_by_id, page_mode_by_key
+
+
+def _to_export_citation(
+    cit: MessageCitation,
+    doc_year_by_id: dict[UUID, int | None],
+    page_mode_by_key: dict[tuple[UUID, int], str],
+) -> ExportCitationData:
+    pages = tuple(cit.page_numbers) if cit.page_numbers else (cit.primary_page,)
+    modes = (
+        sorted(
+            {
+                page_mode_by_key[(cit.document_id, p_num)]
+                for p_num in pages
+                if (cit.document_id, p_num) in page_mode_by_key
+            }
+        )
+        if cit.document_id is not None
+        else []
+    )
+    return ExportCitationData(
+        citation_key=cit.citation_key,
+        document_id=cit.document_id,
+        document_filename=cit.document_filename,
+        primary_page=cit.primary_page,
+        page_numbers=pages,
+        section_heading=cit.section_heading,
+        excerpt=cit.excerpt,
+        low_ocr_confidence=cit.low_ocr_confidence,
+        document_year=doc_year_by_id.get(cit.document_id) if cit.document_id is not None else None,
+        extraction_modes=tuple(modes),
+    )
+
+
+async def _load_export_conversation_data(
+    db: AsyncSession,
+    *,
+    conversation: Conversation,
+    messages: Sequence[Message],
+    question_prompt_by_msg_id: dict[UUID, str] | None = None,
+) -> ExportConversationData:
+    workspace = await db.get(Workspace, conversation.workspace_id)
+    workspace_name = workspace.name if workspace is not None else "Workspace"
+    msg_ids = [m.id for m in messages]
+
+    citations_by_msg: dict[UUID, list[MessageCitation]] = {}
+    cited_doc_ids: set[UUID] = set()
+    if msg_ids:
+        cit_rows = (
+            await db.scalars(
+                select(MessageCitation)
+                .where(
+                    MessageCitation.message_id.in_(msg_ids),
+                    MessageCitation.verified.is_(True),
+                )
+                .order_by(MessageCitation.citation_key.asc())
+            )
+        ).all()
+        for cit in cit_rows:
+            citations_by_msg.setdefault(cit.message_id, []).append(cit)
+            if cit.document_id is not None:
+                cited_doc_ids.add(cit.document_id)
+
+    doc_year_by_id, page_mode_by_key = await _load_citation_doc_metadata(db, cited_doc_ids)
+
+    export_messages = [
+        ExportMessageData(
+            id=msg.id,
+            role=msg.role,
+            content_markdown=msg.content_markdown,
+            status=msg.status,
+            confidence=msg.confidence,
+            cross_checked_doc_count=msg.cross_checked_doc_count,
+            conflict_status=msg.conflict_status,
+            conflict_summary=msg.conflict_summary_json,
+            abstained=msg.abstained,
+            is_cached_demo=msg.is_cached_demo,
+            pipeline_mode=msg.pipeline_mode,
+            provider_id=msg.provider_id,
+            model_id=msg.model_id,
+            latency_ms=msg.latency_ms,
+            input_tokens=msg.input_tokens,
+            output_tokens=msg.output_tokens,
+            estimated_cost_usd=msg.estimated_cost_usd,
+            citations=tuple(
+                _to_export_citation(cit, doc_year_by_id, page_mode_by_key)
+                for cit in citations_by_msg.get(msg.id, ())
+            ),
+            created_at=msg.created_at,
+            question_prompt=(
+                question_prompt_by_msg_id.get(msg.id)
+                if question_prompt_by_msg_id is not None
+                else None
+            ),
+        )
+        for msg in messages
+    ]
+
+    return ExportConversationData(
+        id=conversation.id,
+        title=conversation.title,
+        workspace_name=workspace_name,
+        messages=tuple(export_messages),
+        exported_at=_utc_now(),
+    )
+
+
+async def _build_export_response(
+    *,
+    export_data: ExportConversationData,
+    export_format: Literal["markdown", "pdf"],
+    suffix: str,
+    settings: Settings,
+    heavy_task_semaphore: asyncio.Semaphore,
+) -> Response:
+    ext = "md" if export_format == "markdown" else "pdf"
+    filename = build_safe_export_filename(export_data.title, suffix=suffix, ext=ext)
+    headers = {
+        "Content-Disposition": build_safe_attachment_disposition(filename),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private",
+    }
+    if export_format == "markdown":
+        md_text = await asyncio.to_thread(export_conversation_markdown, export_data)
+        return Response(
+            content=md_text.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers=headers,
+        )
+
+    pdf_bytes = await export_conversation_pdf(
+        export_data,
+        semaphore=heavy_task_semaphore,
+        timeout_seconds=float(settings.EXPORT_PDF_TIMEOUT_SECONDS),
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers=headers,
+    )
+
+
+@router.post("/messages/{message_id}/export")
+async def export_single_message(  # noqa: PLR0913, PLR0917
+    message_id: UUID,
+    payload: ExportRequest,
+    db: DbSessionDep,
+    principal: PrincipalDep,
+    settings: SettingsDep,
+    heavy_task_semaphore: HeavyTaskSemaphoreDep,
+    _csrf: CsrfCheckDep,
+) -> Response:
+    """Export a single completed, stopped, or errored message as Markdown or PDF."""
+    msg, conv = await _get_owned_message(message_id, principal, db)
+    if msg.status == "streaming":
+        err_msg = "Cannot export a message while it is still streaming."
+        raise ProvenaValidationError(err_msg)
+
+    question_prompts: dict[UUID, str] = {}
+    if msg.role == "assistant":
+        prev_user = await db.scalar(
+            select(Message)
+            .where(
+                Message.conversation_id == conv.id,
+                Message.role == "user",
+                Message.created_at <= msg.created_at,
+                Message.id != msg.id,
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(1)
+        )
+        if prev_user is not None:
+            question_prompts[msg.id] = prev_user.content_markdown
+
+    full_data = await _load_export_conversation_data(
+        db,
+        conversation=conv,
+        messages=(msg,),
+        question_prompt_by_msg_id=question_prompts,
+    )
+    single_data = build_message_export_data(
+        full_data.messages[0],
+        workspace_name=full_data.workspace_name,
+        conversation_title=full_data.title,
+        exported_at=full_data.exported_at,
+    )
+    if db.in_transaction():
+        # Release DB read transaction strictly before Markdown/HTML/WeasyPrint work.
+        await db.rollback()
+
+    return await _build_export_response(
+        export_data=single_data,
+        export_format=payload.format,
+        suffix="answer",
+        settings=settings,
+        heavy_task_semaphore=heavy_task_semaphore,
+    )
+
+
+@router.post("/conversations/{conversation_id}/export")
+async def export_conversation(  # noqa: PLR0913, PLR0917
+    conversation_id: UUID,
+    payload: ExportRequest,
+    db: DbSessionDep,
+    principal: PrincipalDep,
+    settings: SettingsDep,
+    heavy_task_semaphore: HeavyTaskSemaphoreDep,
+    _csrf: CsrfCheckDep,
+) -> Response:
+    """Export an entire conversation (including empty threads) as Markdown or PDF."""
+    conv = await _get_owned_conversation(conversation_id, principal, db)
+    messages = (
+        await db.scalars(
+            select(Message)
+            .where(Message.conversation_id == conv.id)
+            .order_by(Message.created_at.asc(), Message.id.asc())
+        )
+    ).all()
+    export_data = await _load_export_conversation_data(
+        db,
+        conversation=conv,
+        messages=messages,
+    )
+    if db.in_transaction():
+        # Release DB read transaction strictly before Markdown/HTML/WeasyPrint work.
+        await db.rollback()
+
+    return await _build_export_response(
+        export_data=export_data,
+        export_format=payload.format,
+        suffix="conversation",
+        settings=settings,
+        heavy_task_semaphore=heavy_task_semaphore,
+    )
