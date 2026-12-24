@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { CitationPayload } from "@/lib/schemas/sse";
+import type { CitationPayload, TraceStepPayload } from "@/lib/schemas/sse";
 
 export type InspectorTab = "source" | "trace";
 
@@ -26,6 +26,9 @@ export interface UiStoreState {
   inspectorOpen: boolean;
   inspectorTab: InspectorTab;
   activeCitation: CitationPayload | null;
+  activeTraceMessageId: string | null;
+  streamingTraceSteps: TraceStepPayload[];
+  isTraceStreaming: boolean;
   turnstile: TurnstileState;
   setActiveWorkspaceId: (workspaceId: string | null) => void;
   setActiveConversationId: (conversationId: string | null) => void;
@@ -38,6 +41,11 @@ export interface UiStoreState {
   setInspectorTab: (tab: InspectorTab) => void;
   setActiveCitation: (citation: CitationPayload | null) => void;
   selectCitation: (citation: CitationPayload) => void;
+  openTraceForMessage: (messageId: string | null) => void;
+  setStreamingTraceSteps: (steps: TraceStepPayload[]) => void;
+  appendStreamingTraceStep: (step: TraceStepPayload) => void;
+  setTraceStreaming: (streaming: boolean) => void;
+  clearStreamingTrace: () => void;
   requireTurnstile: () => void;
   setTurnstileToken: (token: string | null) => void;
   setTurnstileError: (error: string | null) => void;
@@ -63,6 +71,9 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
   inspectorOpen: false,
   inspectorTab: "source",
   activeCitation: null,
+  activeTraceMessageId: null,
+  streamingTraceSteps: [],
+  isTraceStreaming: false,
   turnstile: initialTurnstile,
 
   setActiveWorkspaceId: (workspaceId) => set({ activeWorkspaceId: workspaceId }),
@@ -95,6 +106,23 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
       inspectorTab: "source",
     }),
 
+  openTraceForMessage: (messageId) =>
+    set({
+      activeTraceMessageId: messageId,
+      inspectorOpen: true,
+      inspectorTab: "trace",
+    }),
+  setStreamingTraceSteps: (steps) => set({ streamingTraceSteps: steps }),
+  appendStreamingTraceStep: (step) =>
+    set((state) => {
+      const next = state.streamingTraceSteps.filter((item) => item.step_order !== step.step_order);
+      next.push(step);
+      next.sort((a, b) => a.step_order - b.step_order);
+      return { streamingTraceSteps: next };
+    }),
+  setTraceStreaming: (streaming) => set({ isTraceStreaming: streaming }),
+  clearStreamingTrace: () => set({ streamingTraceSteps: [], isTraceStreaming: false }),
+
   requireTurnstile: () =>
     set((state) => ({
       turnstile: { ...state.turnstile, required: true },
@@ -118,6 +146,9 @@ export const useUiStore = create<UiStoreState>()((set, get) => ({
       inspectorOpen: false,
       inspectorTab: "source",
       activeCitation: null,
+      activeTraceMessageId: null,
+      streamingTraceSteps: [],
+      isTraceStreaming: false,
       turnstile: initialTurnstile,
     }),
 }));
