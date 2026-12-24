@@ -11,11 +11,15 @@ export interface TurnstileState {
 }
 
 export interface UiStoreState {
+  activeWorkspaceId: string | null;
+  activeConversationId: string | null;
   sidebarCollapsed: boolean;
   inspectorOpen: boolean;
   inspectorTab: InspectorTab;
   activeCitation: CitationPayload | null;
   turnstile: TurnstileState;
+  setActiveWorkspaceId: (workspaceId: string | null) => void;
+  setActiveConversationId: (conversationId: string | null) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   openInspector: (tab?: InspectorTab) => void;
@@ -41,11 +45,16 @@ const initialTurnstile: TurnstileState = {
  * isolated to the `bearer` session auth store and avoids SSR hydration mismatches).
  */
 export const useUiStore = create<UiStoreState>()((set) => ({
+  activeWorkspaceId: null,
+  activeConversationId: null,
   sidebarCollapsed: false,
   inspectorOpen: false,
   inspectorTab: "source",
   activeCitation: null,
   turnstile: initialTurnstile,
+
+  setActiveWorkspaceId: (workspaceId) => set({ activeWorkspaceId: workspaceId }),
+  setActiveConversationId: (conversationId) => set({ activeConversationId: conversationId }),
 
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
@@ -82,6 +91,8 @@ export const useUiStore = create<UiStoreState>()((set) => ({
 
   resetUi: () =>
     set({
+      activeWorkspaceId: null,
+      activeConversationId: null,
       sidebarCollapsed: false,
       inspectorOpen: false,
       inspectorTab: "source",
