@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from provena.auth.dependencies import extract_session_token, verify_csrf_origin
 from provena.auth.service import AuthService, Principal
@@ -13,7 +13,9 @@ from provena.core.config import Settings
 from provena.core.errors import UnauthorizedError
 from provena.core.security import ByokKeyring
 from provena.demo.guard import DemoGuard
+from provena.jobs.runner import JobRunner
 from provena.providers.catalog import CatalogService
+from provena.providers.router import ModelRouter
 from provena.storage.base import ObjectStorage
 
 
@@ -57,6 +59,26 @@ def get_heavy_task_semaphore(request: Request) -> asyncio.Semaphore:
     return sem
 
 
+def get_job_wakeup_event(request: Request) -> asyncio.Event:
+    event: asyncio.Event = request.app.state.job_wakeup_event
+    return event
+
+
+def get_job_runner(request: Request) -> JobRunner:
+    runner: JobRunner = request.app.state.job_runner
+    return runner
+
+
+def get_model_router(request: Request) -> ModelRouter:
+    router: ModelRouter = request.app.state.model_router
+    return router
+
+
+def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
+    factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
+    return factory
+
+
 async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
     factory = request.app.state.session_factory
     async with factory() as session:
@@ -79,6 +101,10 @@ CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
 DemoGuardDep = Annotated[DemoGuard, Depends(get_demo_guard)]
 Argon2SemaphoreDep = Annotated[asyncio.Semaphore, Depends(get_argon2_semaphore)]
 HeavyTaskSemaphoreDep = Annotated[asyncio.Semaphore, Depends(get_heavy_task_semaphore)]
+JobWakeupEventDep = Annotated[asyncio.Event, Depends(get_job_wakeup_event)]
+JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
+ModelRouterDep = Annotated[ModelRouter, Depends(get_model_router)]
+SessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 CsrfCheckDep = Annotated[None, Depends(require_csrf)]
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import uuid
@@ -25,8 +26,11 @@ from provena.core.security import ByokKeyring, build_password_hasher
 from provena.db.session import create_db_engine_from_settings, create_session_factory
 from provena.demo.guard import DemoConcurrencyLimiter, DemoGuard
 from provena.demo.rate_limit import SlidingWindowRateLimiter, create_demo_rate_limiter
+from provena.jobs.handlers import build_default_handler_registry
+from provena.jobs.runner import JobRunner
 from provena.providers.catalog import CatalogService, load_catalog_service
 from provena.providers.credentials import make_rebind_credential_owner_hook
+from provena.providers.router import ModelRouter, create_model_router
 from provena.storage.base import ObjectStorage, create_object_storage
 
 if TYPE_CHECKING:
@@ -64,7 +68,53 @@ def _sanitize_request_id(header_value: str | None) -> str:
     return str(uuid.uuid4())
 
 
-def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
+def _build_job_runtime(  # noqa: PLR0913
+    *,
+    session_factory: Any,
+    settings: Settings,
+    storage: ObjectStorage,
+    catalog: CatalogService,
+    keyring: ByokKeyring,
+    heavy_task_semaphore: asyncio.Semaphore,
+    model_router: ModelRouter | None,
+    job_runner: JobRunner | None,
+    job_wakeup_event: asyncio.Event | None,
+) -> tuple[ModelRouter, asyncio.Event, JobRunner]:
+    resolved_model_router = (
+        model_router
+        if model_router is not None
+        else create_model_router(
+            session_factory=session_factory,
+            settings=settings,
+            catalog=catalog,
+            keyring=keyring,
+        )
+    )
+    resolved_wakeup_event = (
+        job_wakeup_event
+        if job_wakeup_event is not None
+        else (job_runner.wakeup_event if job_runner is not None else asyncio.Event())
+    )
+    resolved_job_runner = (
+        job_runner
+        if job_runner is not None
+        else JobRunner(
+            session_factory=session_factory,
+            settings=settings,
+            handlers=build_default_handler_registry(),
+            storage=storage,
+            catalog=catalog,
+            keyring=keyring,
+            model_router=resolved_model_router,
+            heavy_task_semaphore=heavy_task_semaphore,
+            wakeup_event=resolved_wakeup_event,
+            mode=settings.JOB_RUNNER_MODE,
+        )
+    )
+    return resolved_model_router, resolved_wakeup_event, resolved_job_runner
+
+
+def _build_lifespan(  # noqa: PLR0913, PLR0915 — explicit DI overrides for tests
     settings: Settings | None,
     *,
     engine: AsyncEngine | None,
@@ -75,9 +125,13 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
     demo_guard: DemoGuard | None,
     demo_rate_limiter: SlidingWindowRateLimiter | None,
     turnstile_verifier: TurnstileVerifier | None,
+    model_router: ModelRouter | None,
+    job_runner: JobRunner | None,
+    job_wakeup_event: asyncio.Event | None,
+    start_job_runner: bool,
 ) -> Callable[[FastAPI], Any]:
     @asynccontextmanager
-    async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:  # noqa: PLR0915
         resolved_settings = settings if settings is not None else load_settings()
         configure_logging()
         register_env_secrets(resolved_settings)
@@ -100,6 +154,7 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
             if catalog_service is not None
             else load_catalog_service(resolved_settings)
         )
+        heavy_task_semaphore = asyncio.Semaphore(1)
         argon2_semaphore = asyncio.Semaphore(1)
         password_hasher = build_password_hasher(resolved_settings)
         resolved_auth_service = (
@@ -152,6 +207,17 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
                 concurrency=resolved_concurrency,
             )
         )
+        resolved_model_router, resolved_wakeup_event, resolved_job_runner = _build_job_runtime(
+            session_factory=session_factory,
+            settings=resolved_settings,
+            storage=resolved_storage,
+            catalog=resolved_catalog,
+            keyring=resolved_keyring,
+            heavy_task_semaphore=heavy_task_semaphore,
+            model_router=model_router,
+            job_runner=job_runner,
+            job_wakeup_event=job_wakeup_event,
+        )
 
         app_instance.state.settings = resolved_settings
         app_instance.state.engine = resolved_engine
@@ -165,13 +231,27 @@ def _build_lifespan(  # noqa: PLR0913 — explicit DI overrides for tests
         app_instance.state.turnstile_verifier = resolved_turnstile
         app_instance.state.demo_concurrency_limiter = resolved_concurrency
         app_instance.state.demo_guard = resolved_demo_guard
-        app_instance.state.heavy_task_semaphore = asyncio.Semaphore(1)
+        app_instance.state.model_router = resolved_model_router
+        app_instance.state.job_wakeup_event = resolved_wakeup_event
+        app_instance.state.job_runner = resolved_job_runner
+        app_instance.state.heavy_task_semaphore = heavy_task_semaphore
         app_instance.state.argon2_semaphore = argon2_semaphore
         app_instance.state.privacy_notices = resolved_catalog.privacy_notices()
+        app_instance.state.sse_poll_interval_seconds = 0.5
+        app_instance.state.sse_heartbeat_interval_seconds = 15.0
+
+        runner_task: asyncio.Task[None] | None = None
+        if start_job_runner and resolved_settings.JOB_RUNNER_MODE == "inprocess_db":
+            runner_task = asyncio.create_task(resolved_job_runner.run_forever())
 
         try:
             yield
         finally:
+            if runner_task is not None:
+                resolved_job_runner.request_stop()
+                runner_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await runner_task
             if owns_rate_limiter:
                 await resolved_rate_limiter.close()
             if owns_engine:
@@ -191,6 +271,10 @@ def create_app(  # noqa: PLR0913 — explicit DI overrides for tests
     demo_guard: DemoGuard | None = None,
     demo_rate_limiter: SlidingWindowRateLimiter | None = None,
     turnstile_verifier: TurnstileVerifier | None = None,
+    model_router: ModelRouter | None = None,
+    job_runner: JobRunner | None = None,
+    job_wakeup_event: asyncio.Event | None = None,
+    start_job_runner: bool = True,
 ) -> FastAPI:
     """Create and configure the Provena FastAPI application instance."""
     fastapi_app = FastAPI(
@@ -207,6 +291,10 @@ def create_app(  # noqa: PLR0913 — explicit DI overrides for tests
             demo_guard=demo_guard,
             demo_rate_limiter=demo_rate_limiter,
             turnstile_verifier=turnstile_verifier,
+            model_router=model_router,
+            job_runner=job_runner,
+            job_wakeup_event=job_wakeup_event,
+            start_job_runner=start_job_runner,
         ),
     )
 

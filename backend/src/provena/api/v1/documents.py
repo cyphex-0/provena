@@ -2,20 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import re
+import time
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 
 from provena.api.deps import (
+    CatalogServiceDep,
     CsrfCheckDep,
     DbSessionDep,
     HeavyTaskSemaphoreDep,
+    JobRunnerDep,
+    JobWakeupEventDep,
     PrincipalDep,
+    SessionFactoryDep,
     SettingsDep,
     StorageDep,
 )
@@ -38,6 +45,7 @@ from provena.db.models.document import (
     DocumentRelation,
 )
 from provena.db.models.ops import BackgroundJob
+from provena.db.models.workspace import EmbeddingProfile
 from provena.ingestion.validation import (
     ACTIVE_DOCUMENT_EXCLUDED_STATUSES,
     MAX_HEADER_SNIFF_BYTES,
@@ -51,6 +59,13 @@ from provena.ingestion.validation import (
     validate_extension,
     validate_extension_and_magic_bytes,
     validate_size_limit,
+)
+from provena.ingestion.vision_parser import has_active_byok_vision_credential
+from provena.jobs.repository import (
+    enqueue_job,
+    has_active_job_for_target,
+    notify_job_wakeup,
+    request_cancel_document_jobs,
 )
 from provena.storage.base import validate_storage_key
 
@@ -428,6 +443,8 @@ async def _create_document_and_job(  # noqa: PLR0913
     storage_key: str,
     tags: list[str],
     supersedes_target_id: UUID | None,
+    owner_user_id: UUID | None = None,
+    owner_session_id: UUID | None = None,
 ) -> tuple[Document, BackgroundJob]:
     now = datetime.now(UTC)
     doc = Document(
@@ -452,7 +469,13 @@ async def _create_document_and_job(  # noqa: PLR0913
         job_type="ingest_document",
         workspace_id=workspace_id,
         target_id=document_id,
-        payload_json={"document_id": str(document_id), "storage_key": storage_key},
+        payload_json={
+            "document_id": str(document_id),
+            "storage_key": storage_key,
+            "mode": "initial",
+            "owner_user_id": str(owner_user_id) if owner_user_id is not None else None,
+            "owner_session_id": str(owner_session_id) if owner_session_id is not None else None,
+        },
         status="queued",
         created_at=now,
         updated_at=now,
@@ -701,6 +724,7 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
     storage: StorageDep,
     principal: PrincipalDep,
     heavy_sem: HeavyTaskSemaphoreDep,
+    wakeup_event: JobWakeupEventDep,
     _csrf: CsrfCheckDep,
 ) -> DocumentUploadResponse:
     if settings.UPLOAD_STRATEGY != "presigned_s3":
@@ -824,6 +848,8 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
             storage_key=clean_key,
             tags=_normalize_tags(payload.tags),
             supersedes_target_id=supersedes_target_id,
+            owner_user_id=principal.user_id,
+            owner_session_id=principal.session_id,
         )
     except BaseException:
         if db.in_transaction():
@@ -834,6 +860,7 @@ async def commit_upload(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
         if tmp_path is not None:
             await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
 
+    notify_job_wakeup(wakeup_event)
     return DocumentUploadResponse(
         document=_to_document_item(
             doc, supersedes_ids=[supersedes_target_id] if supersedes_target_id else []
@@ -854,6 +881,7 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
     storage: StorageDep,
     principal: PrincipalDep,
     heavy_sem: HeavyTaskSemaphoreDep,
+    wakeup_event: JobWakeupEventDep,
     _csrf: CsrfCheckDep,
     file: Annotated[UploadFile, File()],
     resolution: Annotated[ResolutionMode | None, Form()] = None,
@@ -955,6 +983,8 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
             storage_key=stored_key,
             tags=_normalize_tags(tags or []),
             supersedes_target_id=supersedes_target_id,
+            owner_user_id=principal.user_id,
+            owner_session_id=principal.session_id,
         )
     except BaseException:
         if db.in_transaction():
@@ -967,6 +997,7 @@ async def upload_document_direct(  # noqa: C901, PLR0913, PLR0917
         if tmp_path is not None:
             await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
 
+    notify_job_wakeup(wakeup_event)
     return DocumentUploadResponse(
         document=_to_document_item(
             doc, supersedes_ids=[supersedes_target_id] if supersedes_target_id else []
@@ -1158,4 +1189,602 @@ async def bulk_documents_action(
         action="delete_selected",
         affected_count=len(target_ids),
         document_ids=target_ids,
+    )
+
+
+class DocumentCancelResponse(BaseModel):
+    document_id: UUID
+    status: Literal["cancelled"]
+    job_id: UUID | None
+
+
+class DocumentRetryResponse(BaseModel):
+    document_id: UUID
+    job_id: UUID
+    queued_pages: int
+
+
+class ContinueVisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_pages: int | None = Field(default=None, ge=1, le=500)
+    use_byok_override: bool = False
+
+
+class DocumentReindexResponse(BaseModel):
+    document_id: UUID
+    job_id: UUID
+    status: Literal["queued"]
+
+
+class WorkspaceReindexRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_embedding_profile_id: UUID | None = None
+
+
+class WorkspaceReindexResponse(BaseModel):
+    job_id: UUID
+    status: Literal["queued"]
+    target_embedding_profile_id: UUID
+
+
+_TERMINAL_DOC_STATUSES: frozenset[str] = frozenset(
+    {"ready", "partial", "pending_vision_limit", "failed", "cancelled"}
+)
+_SSE_HEADERS: dict[str, str] = {
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering": "no",
+}
+
+
+def _format_sse_frame(event_name: str, payload: dict[str, Any]) -> str:
+    return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _utc_rfc3339_now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _stage_and_message_for_doc(  # noqa: PLR0913
+    status: str,
+    *,
+    ready: int,
+    failed: int,
+    pending_vision: int,
+    page_count: int,
+    error_message: str | None,
+) -> tuple[str, str]:
+    messages = {
+        "queued": "Queued for ingestion.",
+        "triage": "Classifying document pages.",
+        "processing": f"Processed {ready}/{page_count} pages.",
+        "partial": f"Partial ({ready}/{page_count} ready, {failed} failed).",
+        "pending_vision_limit": (
+            f"Paused at Vision quota limit ({pending_vision} pages remaining)."
+        ),
+        "ready": f"Ready ({ready}/{page_count} pages).",
+        "cancelled": "Ingestion cancelled.",
+    }
+    if status in messages:
+        return status, messages[status]
+    return "failed", error_message or "Document ingestion failed."
+
+
+async def _load_document_for_mutation(
+    db: AsyncSession,
+    document_id: UUID,
+    principal: PrincipalDep,
+) -> Document:
+    doc = await db.get(Document, document_id)
+    if doc is None:
+        msg = "Document not found."
+        raise NotFoundError(msg)
+    await get_workspace_for_mutation(doc.workspace_id, principal, db)
+    return doc
+
+
+@router.post("/documents/{document_id}/cancel", response_model=DocumentCancelResponse)
+async def cancel_document_ingestion(
+    document_id: UUID,
+    db: DbSessionDep,
+    principal: PrincipalDep,
+    job_runner: JobRunnerDep,
+    _csrf: CsrfCheckDep,
+) -> DocumentCancelResponse:
+    doc = await _load_document_for_mutation(db, document_id, principal)
+    target_id = doc.id
+    if db.in_transaction():
+        await db.rollback()
+
+    now = datetime.now(UTC)
+    cancelled_job_id: UUID | None = None
+    async with db.begin():
+        locked_doc = await db.get(Document, target_id, with_for_update=True)
+        if locked_doc is None:
+            msg = "Document not found."
+            raise NotFoundError(msg)
+        cancelled_job_id = await request_cancel_document_jobs(db, document_id=target_id, now=now)
+        locked_doc.status = "cancelled"
+        locked_doc.updated_at = now
+
+    job_runner.signal_cancel(cancelled_job_id)
+    return DocumentCancelResponse(
+        document_id=target_id,
+        status="cancelled",
+        job_id=cancelled_job_id,
+    )
+
+
+@router.post(
+    "/documents/{document_id}/retry-failed-pages",
+    response_model=DocumentRetryResponse,
+    status_code=202,
+)
+async def retry_failed_pages(
+    document_id: UUID,
+    db: DbSessionDep,
+    principal: PrincipalDep,
+    wakeup_event: JobWakeupEventDep,
+    _csrf: CsrfCheckDep,
+) -> DocumentRetryResponse:
+    doc = await _load_document_for_mutation(db, document_id, principal)
+    failed_count = int(
+        (
+            await db.execute(
+                select(func.count(DocumentPage.id)).where(
+                    DocumentPage.document_id == doc.id,
+                    DocumentPage.status == "failed",
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    if failed_count == 0:
+        msg = "No failed pages to retry for this document."
+        raise ProvenaValidationError(msg)
+
+    if await has_active_job_for_target(
+        db, target_id=doc.id, job_types=("ingest_document", "continue_vision")
+    ):
+        msg = "An active job is already running for this document."
+        raise ProvenaValidationError(msg)
+
+    target_id = doc.id
+    ws_id = doc.workspace_id
+    storage_key = doc.original_storage_key
+    if db.in_transaction():
+        await db.rollback()
+
+    now = datetime.now(UTC)
+    async with db.begin():
+        job = await enqueue_job(
+            db,
+            job_type="ingest_document",
+            workspace_id=ws_id,
+            target_id=target_id,
+            payload_json={
+                "document_id": str(target_id),
+                "storage_key": storage_key,
+                "mode": "retry_failed_pages",
+                "owner_user_id": str(principal.user_id) if principal.user_id else None,
+                "owner_session_id": str(principal.session_id),
+            },
+            now=now,
+        )
+        locked_doc = await db.get(Document, target_id)
+        if locked_doc is not None:
+            locked_doc.status = "queued"
+            locked_doc.error_code = None
+            locked_doc.error_message = None
+            locked_doc.updated_at = now
+
+    notify_job_wakeup(wakeup_event)
+    return DocumentRetryResponse(
+        document_id=target_id,
+        job_id=job.id,
+        queued_pages=failed_count,
+    )
+
+
+@router.post(
+    "/documents/{document_id}/continue-vision",
+    response_model=DocumentRetryResponse,
+    status_code=202,
+)
+async def continue_vision_parsing(  # noqa: PLR0913, PLR0917
+    document_id: UUID,
+    db: DbSessionDep,
+    settings: SettingsDep,
+    catalog: CatalogServiceDep,
+    session_factory: SessionFactoryDep,
+    principal: PrincipalDep,
+    wakeup_event: JobWakeupEventDep,
+    _csrf: CsrfCheckDep,
+    payload: ContinueVisionRequest | None = None,
+) -> DocumentRetryResponse:
+    req = payload or ContinueVisionRequest()
+    doc = await _load_document_for_mutation(db, document_id, principal)
+    pending_count = int(
+        (
+            await db.execute(
+                select(func.count(DocumentPage.id)).where(
+                    DocumentPage.document_id == doc.id,
+                    DocumentPage.status == "pending_vision_limit",
+                )
+            )
+        ).scalar_one()
+        or 0
+    )
+    if pending_count == 0:
+        msg = "No pending_vision_limit pages remain for this document."
+        raise ProvenaValidationError(msg)
+
+    if await has_active_job_for_target(
+        db, target_id=doc.id, job_types=("ingest_document", "continue_vision")
+    ):
+        msg = "An active job is already running for this document."
+        raise ProvenaValidationError(msg)
+
+    target_id = doc.id
+    ws_id = doc.workspace_id
+    storage_key = doc.original_storage_key
+    if db.in_transaction():
+        await db.rollback()
+
+    if req.use_byok_override:
+        has_byok = await has_active_byok_vision_credential(session_factory, principal, catalog)
+        if not has_byok:
+            msg = "An active Vision-capable BYOK credential is required for use_byok_override."
+            raise ProvenaValidationError(msg)
+
+    effective_max = (
+        req.max_pages if req.max_pages is not None else settings.MAX_VISION_PAGES_PER_JOB
+    )
+    queued_pages = pending_count if req.use_byok_override else min(pending_count, effective_max)
+    now = datetime.now(UTC)
+    async with db.begin():
+        job = await enqueue_job(
+            db,
+            job_type="continue_vision",
+            workspace_id=ws_id,
+            target_id=target_id,
+            payload_json={
+                "document_id": str(target_id),
+                "storage_key": storage_key,
+                "max_pages": effective_max,
+                "use_byok_override": req.use_byok_override,
+                "owner_user_id": str(principal.user_id) if principal.user_id else None,
+                "owner_session_id": str(principal.session_id),
+            },
+            now=now,
+        )
+        locked_doc = await db.get(Document, target_id)
+        if locked_doc is not None:
+            locked_doc.status = "queued"
+            locked_doc.error_code = None
+            locked_doc.error_message = None
+            locked_doc.updated_at = now
+
+    notify_job_wakeup(wakeup_event)
+    return DocumentRetryResponse(
+        document_id=target_id,
+        job_id=job.id,
+        queued_pages=queued_pages,
+    )
+
+
+@router.post(
+    "/documents/{document_id}/reindex",
+    response_model=DocumentReindexResponse,
+    status_code=202,
+)
+async def reindex_document(
+    document_id: UUID,
+    db: DbSessionDep,
+    principal: PrincipalDep,
+    wakeup_event: JobWakeupEventDep,
+    _csrf: CsrfCheckDep,
+) -> DocumentReindexResponse:
+    doc = await _load_document_for_mutation(db, document_id, principal)
+    if await has_active_job_for_target(
+        db, target_id=doc.id, job_types=("ingest_document", "continue_vision")
+    ):
+        msg = "An active job is already running for this document."
+        raise ProvenaValidationError(msg)
+
+    target_id = doc.id
+    ws_id = doc.workspace_id
+    storage_key = doc.original_storage_key
+    if db.in_transaction():
+        await db.rollback()
+
+    now = datetime.now(UTC)
+    async with db.begin():
+        job = await enqueue_job(
+            db,
+            job_type="ingest_document",
+            workspace_id=ws_id,
+            target_id=target_id,
+            payload_json={
+                "document_id": str(target_id),
+                "storage_key": storage_key,
+                "mode": "reindex_document",
+                "owner_user_id": str(principal.user_id) if principal.user_id else None,
+                "owner_session_id": str(principal.session_id),
+            },
+            now=now,
+        )
+        locked_doc = await db.get(Document, target_id)
+        if locked_doc is not None:
+            locked_doc.status = "queued"
+            locked_doc.error_code = None
+            locked_doc.error_message = None
+            locked_doc.updated_at = now
+
+    notify_job_wakeup(wakeup_event)
+    return DocumentReindexResponse(
+        document_id=target_id,
+        job_id=job.id,
+        status="queued",
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/reindex",
+    response_model=WorkspaceReindexResponse,
+    status_code=202,
+)
+async def reindex_workspace(  # noqa: PLR0913, PLR0917
+    workspace_id: UUID,
+    db: DbSessionDep,
+    settings: SettingsDep,
+    catalog: CatalogServiceDep,
+    session_factory: SessionFactoryDep,
+    principal: PrincipalDep,
+    wakeup_event: JobWakeupEventDep,
+    _csrf: CsrfCheckDep,
+    payload: WorkspaceReindexRequest | None = None,
+) -> WorkspaceReindexResponse:
+    from provena.ingestion.pipeline import resolve_target_embedding_profile  # noqa: PLC0415
+
+    req = payload or WorkspaceReindexRequest()
+    await get_workspace_for_mutation(workspace_id, principal, db)
+    if await has_active_job_for_target(
+        db, target_id=workspace_id, job_types=("reindex_workspace",)
+    ):
+        msg = "A workspace re-index job is already queued or running."
+        raise ProvenaValidationError(msg)
+    if db.in_transaction():
+        await db.rollback()
+
+    target_profile, _ = await resolve_target_embedding_profile(
+        session_factory,
+        workspace_id=workspace_id,
+        owner_principal=principal,
+        catalog=catalog,
+        settings=settings,
+        explicit_profile_id=req.target_embedding_profile_id,
+        prefer_workspace_binding=False,
+    )
+
+    # Confirm explicit profile exists when caller passed an ID (defensive re-check).
+    if req.target_embedding_profile_id is not None:
+        async with session_factory() as check_session:
+            found = await check_session.get(EmbeddingProfile, req.target_embedding_profile_id)
+            if found is None:
+                msg = "target_embedding_profile_id not found."
+                raise ProvenaValidationError(msg)
+
+    now = datetime.now(UTC)
+    async with db.begin():
+        job = await enqueue_job(
+            db,
+            job_type="reindex_workspace",
+            workspace_id=workspace_id,
+            target_id=workspace_id,
+            payload_json={
+                "workspace_id": str(workspace_id),
+                "target_embedding_profile_id": str(target_profile.id),
+                "owner_user_id": str(principal.user_id) if principal.user_id else None,
+                "owner_session_id": str(principal.session_id),
+            },
+            now=now,
+        )
+
+    notify_job_wakeup(wakeup_event)
+    return WorkspaceReindexResponse(
+        job_id=job.id,
+        status="queued",
+        target_embedding_profile_id=target_profile.id,
+    )
+
+
+async def _fetch_sse_snapshot(
+    session_factory: SessionFactoryDep,
+    *,
+    workspace_id: UUID,
+    document_id: UUID | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    """Read narrow status/progress columns in a short-lived session (zero held connections)."""
+    doc_filters = [Document.workspace_id == workspace_id]
+    page_filters = [DocumentPage.workspace_id == workspace_id]
+    job_filters = [
+        BackgroundJob.workspace_id == workspace_id,
+        BackgroundJob.status.in_(("queued", "running")),
+    ]
+    if document_id is not None:
+        doc_filters.append(Document.id == document_id)
+        page_filters.append(DocumentPage.document_id == document_id)
+        job_filters.append(BackgroundJob.target_id == document_id)
+
+    async with session_factory() as session:
+        doc_rows = (
+            await session.execute(
+                select(
+                    Document.id,
+                    Document.status,
+                    Document.page_count,
+                    Document.error_message,
+                )
+                .where(*doc_filters)
+                .order_by(Document.created_at.asc(), Document.id.asc())
+            )
+        ).all()
+        page_rows = (
+            await session.execute(
+                select(
+                    DocumentPage.document_id,
+                    DocumentPage.page_number,
+                    DocumentPage.status,
+                    DocumentPage.extraction_mode,
+                    DocumentPage.low_ocr_confidence,
+                    DocumentPage.last_error,
+                )
+                .where(*page_filters)
+                .order_by(DocumentPage.document_id.asc(), DocumentPage.page_number.asc())
+            )
+        ).all()
+        active_job_exists = (
+            await session.execute(select(BackgroundJob.id).where(*job_filters).limit(1))
+        ).scalar_one_or_none() is not None
+
+    counts_by_doc: dict[UUID, list[int]] = {}
+    page_payloads: list[dict[str, Any]] = []
+    for d_id, p_num, p_status, ext_mode, low_ocr, last_err in page_rows:
+        bucket = counts_by_doc.setdefault(d_id, [0, 0, 0])
+        if p_status == "ready":
+            bucket[0] += 1
+        elif p_status == "failed":
+            bucket[1] += 1
+        elif p_status == "pending_vision_limit":
+            bucket[2] += 1
+        page_payloads.append(
+            {
+                "document_id": str(d_id),
+                "page_number": int(p_num),
+                "status": p_status,
+                "extraction_mode": ext_mode,
+                "low_ocr_confidence": bool(low_ocr),
+                "error_message": last_err,
+            }
+        )
+
+    doc_payloads: list[dict[str, Any]] = []
+    has_non_terminal_doc = False
+    for d_id, status, page_count, err_msg in doc_rows:
+        if status not in _TERMINAL_DOC_STATUSES:
+            has_non_terminal_doc = True
+        ready, failed, pending_vis = counts_by_doc.get(d_id, [0, 0, 0])
+        stage, message = _stage_and_message_for_doc(
+            status,
+            ready=ready,
+            failed=failed,
+            pending_vision=pending_vis,
+            page_count=int(page_count or 0),
+            error_message=err_msg,
+        )
+        doc_payloads.append(
+            {
+                "document_id": str(d_id),
+                "status": status,
+                "page_count": int(page_count or 0),
+                "ready_pages": ready,
+                "failed_pages": failed,
+                "pending_vision_pages": pending_vis,
+                "current_stage": stage,
+                "message": message,
+            }
+        )
+
+    return doc_payloads, page_payloads, (has_non_terminal_doc or active_job_exists)
+
+
+@router.get("/workspaces/{workspace_id}/documents/events")
+async def stream_document_events(  # noqa: C901, PLR0913, PLR0917
+    workspace_id: UUID,
+    request: Request,
+    db: DbSessionDep,
+    session_factory: SessionFactoryDep,
+    principal: PrincipalDep,
+    document_id: Annotated[UUID | None, Query()] = None,
+) -> StreamingResponse:
+    """Stream Ingestion SSE events via ``StreamingResponse`` (closes cleanly at terminal state)."""
+    await get_workspace_for_read(workspace_id, principal, db)
+    if db.in_transaction():
+        # Release auth/ownership read transaction strictly before starting SSE stream.
+        await db.rollback()
+
+    poll_interval = float(getattr(request.app.state, "sse_poll_interval_seconds", 0.5))
+    heartbeat_interval = float(getattr(request.app.state, "sse_heartbeat_interval_seconds", 15.0))
+
+    async def _event_stream() -> AsyncIterator[str]:
+        last_docs: dict[str, tuple[Any, ...]] = {}
+        last_pages: dict[tuple[str, int], tuple[Any, ...]] = {}
+        last_heartbeat = time.monotonic()
+        emitted_heartbeat = False
+        first_pass = True
+
+        while True:
+            if await request.is_disconnected():
+                return
+
+            doc_payloads, page_payloads, has_active = await _fetch_sse_snapshot(
+                session_factory,
+                workspace_id=workspace_id,
+                document_id=document_id,
+            )
+            emitted_any = False
+            for dp in doc_payloads:
+                doc_sig: tuple[Any, ...] = (
+                    dp["status"],
+                    dp["page_count"],
+                    dp["ready_pages"],
+                    dp["failed_pages"],
+                    dp["pending_vision_pages"],
+                    dp["current_stage"],
+                    dp["message"],
+                )
+                doc_key = dp["document_id"]
+                if first_pass or last_docs.get(doc_key) != doc_sig:
+                    last_docs[doc_key] = doc_sig
+                    emitted_any = True
+                    yield _format_sse_frame("doc_status", dp)
+
+            for pp in page_payloads:
+                page_key = (pp["document_id"], pp["page_number"])
+                page_sig: tuple[Any, ...] = (
+                    pp["status"],
+                    pp["extraction_mode"],
+                    pp["low_ocr_confidence"],
+                    pp["error_message"],
+                )
+                if first_pass or last_pages.get(page_key) != page_sig:
+                    last_pages[page_key] = page_sig
+                    emitted_any = True
+                    yield _format_sse_frame("page_progress", pp)
+
+            first_pass = False
+            now_mono = time.monotonic()
+            if not has_active:
+                # Always emit a timestamped heartbeat before closing cleanly so consumers
+                # connecting after fast ingestion still observe doc_status + heartbeat.
+                if not emitted_heartbeat:
+                    yield _format_sse_frame("heartbeat", {"ts": _utc_rfc3339_now()})
+                return
+
+            if not emitted_heartbeat or (
+                not emitted_any and (now_mono - last_heartbeat) >= heartbeat_interval
+            ):
+                last_heartbeat = now_mono
+                emitted_heartbeat = True
+                yield _format_sse_frame("heartbeat", {"ts": _utc_rfc3339_now()})
+
+            # Short-lived DB read session is already closed before sleeping.
+            await asyncio.sleep(poll_interval)
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream; charset=utf-8",
+        headers=_SSE_HEADERS,
     )

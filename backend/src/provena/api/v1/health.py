@@ -1,18 +1,21 @@
 from __future__ import annotations
 
+import hmac
 from importlib.metadata import PackageNotFoundError, version
 from io import BytesIO
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import structlog
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from provena.api.deps import SettingsDep
+from provena.api.deps import JobWakeupEventDep, SessionFactoryDep, SettingsDep
+from provena.core.errors import ErrorCode, ForbiddenError, ProvenaError
 from provena.db.base import hnsw_index_name
+from provena.jobs.repository import notify_job_wakeup, sweep_expired_leases
 
 router = APIRouter(tags=["health"])
 logger = structlog.get_logger("provena.health")
@@ -127,3 +130,38 @@ async def readiness_check(
     if not ready:
         return JSONResponse(status_code=503, content=body.model_dump(mode="json"))
     return body
+
+
+class InternalWakeupResponse(BaseModel):
+    swept_stale_leases: int
+    woke_runner: bool
+
+
+@router.post("/internal/wakeup", response_model=InternalWakeupResponse)
+async def internal_wakeup(
+    settings: SettingsDep,
+    session_factory: SessionFactoryDep,
+    wakeup_event: JobWakeupEventDep,
+    x_internal_wakeup_token: Annotated[str | None, Header(alias="X-Internal-Wakeup-Token")] = None,
+) -> InternalWakeupResponse:
+    """Fail-closed stale-lease sweeper + in-process event wakeup for sleeping hosts."""
+    if settings.INTERNAL_WAKEUP_TOKEN is None:
+        msg = "Internal wakeup endpoint is disabled."
+        raise ProvenaError(msg, code=ErrorCode.INTERNAL_ERROR, status_code=503)
+
+    expected = settings.INTERNAL_WAKEUP_TOKEN.get_secret_value()
+    if not expected.strip():
+        msg = "Internal wakeup endpoint is disabled."
+        raise ProvenaError(msg, code=ErrorCode.INTERNAL_ERROR, status_code=503)
+
+    provided = x_internal_wakeup_token or ""
+    if not provided or not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+        msg = "Invalid or missing internal wakeup token."
+        raise ForbiddenError(msg)
+
+    result = await sweep_expired_leases(session_factory)
+    notify_job_wakeup(wakeup_event)
+    return InternalWakeupResponse(
+        swept_stale_leases=result.total_swept,
+        woke_runner=True,
+    )
