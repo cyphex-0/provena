@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 16mm 20mm 16mm;
+      @bottom-left {
+        content: "Provena Export";
+        font-family: "Inter", "Noto Sans Bengali", "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "Inter", "Noto Sans Bengali", "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Inter", "Noto Sans Bengali", "DejaVu Sans", sans-serif;
+      font-size: 10pt;
+      line-height: 1.55;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .report-header {
+      border-bottom: 1.5pt solid #1e293b;
+      padding-bottom: 10pt;
+      margin-bottom: 16pt;
+    }
+
+    .report-title {
+      font-size: 17pt;
+      font-weight: 700;
+      margin: 0 0 4pt 0;
+      line-height: 1.25;
+      color: #0f172a;
+    }
+
+    .report-meta {
+      font-size: 8.5pt;
+      color: #475569;
+      margin: 0;
+    }
+
+    .turn {
+      margin-bottom: 16pt;
+      padding-bottom: 12pt;
+      border-bottom: 0.75pt solid #cbd5e1;
+    }
+
+    .turn-heading {
+      font-size: 11pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+      margin: 0 0 6pt 0;
+    }
+
+    .question-box {
+      background: #f8fafc;
+      border-left: 3pt solid #334155;
+      padding: 7pt 10pt;
+      margin: 0 0 10pt 0;
+      font-size: 10pt;
+      white-space: pre-wrap;
+    }
+
+    .badge-row {
+      margin: 0 0 8pt 0;
+      line-height: 1.8;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2pt 6pt;
+      margin: 0 4pt 4pt 0;
+      border-radius: 3pt;
+      font-size: 8pt;
+      font-weight: 600;
+      border: 0.75pt solid #cbd5e1;
+      background: #f1f5f9;
+      color: #1e293b;
+      break-inside: avoid;
+    }
+
+    .conflict-box {
+      background: #fff7ed;
+      border: 0.75pt solid #fdba74;
+      border-left: 3pt solid #c2410c;
+      padding: 7pt 10pt;
+      margin: 0 0 10pt 0;
+      font-size: 9pt;
+      break-inside: avoid;
+    }
+
+    .conflict-box ul {
+      margin: 4pt 0 0 14pt;
+      padding: 0;
+    }
+
+    .markdown-body h1 { font-size: 13pt; margin: 10pt 0 5pt 0; }
+    .markdown-body h2 { font-size: 11.5pt; margin: 9pt 0 4pt 0; }
+    .markdown-body h3 { font-size: 10.5pt; margin: 8pt 0 4pt 0; }
+    .markdown-body p { margin: 0 0 6pt 0; }
+    .markdown-body ul, .markdown-body ol { margin: 4pt 0 6pt 18pt; padding: 0; }
+    .markdown-body blockquote {
+      margin: 6pt 0;
+      padding: 4pt 10pt;
+      border-left: 2.5pt solid #94a3b8;
+      color: #334155;
+      background: #f8fafc;
+    }
+
+    code, pre {
+      font-family: "JetBrains Mono", "Noto Sans Bengali", "DejaVu Sans Mono", monospace;
+      font-size: 8.5pt;
+    }
+
+    code {
+      background: #f1f5f9;
+      padding: 1pt 3pt;
+      border-radius: 2pt;
+    }
+
+    pre {
+      background: #f1f5f9;
+      border: 0.5pt solid #cbd5e1;
+      padding: 7pt 9pt;
+      border-radius: 3pt;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      break-inside: avoid;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8pt 0 10pt 0;
+      font-size: 8.75pt;
+    }
+
+    thead {
+      display: table-header-group;
+    }
+
+    tr {
+      break-inside: avoid;
+    }
+
+    th, td {
+      border: 0.6pt solid #cbd5e1;
+      padding: 5pt 6pt;
+      text-align: left;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .transparency-footer {
+      margin-top: 8pt;
+      font-size: 8pt;
+      color: #475569;
+      font-style: italic;
+    }
+
+    .bibliography-section {
+      margin-top: 14pt;
+    }
+
+    .empty-state {
+      color: #475569;
+      font-style: italic;
+      margin: 16pt 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="report-header">
+    <h1 class="report-title">{{ title }}</h1>
+    <p class="report-meta">
+      <strong>Workspace:</strong> {{ workspace_name }} &middot;
+      <strong>Exported:</strong> {{ exported_at }}
+    </p>
+  </header>
+
+  {% if not messages %}
+    <p class="empty-state">No messages in this conversation yet.</p>
+  {% else %}
+    {% for msg in messages %}
+      <section class="turn">
+        {% if msg.role == "user" %}
+          <h2 class="turn-heading">Question</h2>
+          <div class="question-box">{{ msg.plain_text }}</div>
+        {% else %}
+          {% if msg.question_prompt %}
+            <h2 class="turn-heading">Question</h2>
+            <div class="question-box">{{ msg.question_prompt }}</div>
+          {% endif %}
+          <h2 class="turn-heading">Answer</h2>
+          {% if msg.badges %}
+            <div class="badge-row">
+              {% for label, value in msg.badges %}
+                <span class="badge">{{ label }}: {{ value }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+          {% if msg.conflict_headline %}
+            <div class="conflict-box">
+              <strong>Conflict / Update Note:</strong> {{ msg.conflict_headline }}
+              {% if msg.conflict_bullets %}
+                <ul>
+                  {% for bullet in msg.conflict_bullets %}
+                    <li>{{ bullet }}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </div>
+          {% endif %}
+          <div class="markdown-body">{{ msg.safe_html }}</div>
+          <p class="transparency-footer">{{ msg.transparency_line }}</p>
+        {% endif %}
+      </section>
+    {% endfor %}
+  {% endif %}
+
+  {% if bibliography %}
+    <section class="bibliography-section">
+      <h2 class="turn-heading">Sources / Bibliography</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>File</th>
+            <th>Page(s)</th>
+            <th>Year</th>
+            <th>Extraction Mode</th>
+            <th>OCR Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in bibliography %}
+            <tr>
+              <td>{{ entry.index }}</td>
+              <td>{{ entry.document_filename }}</td>
+              <td>{{ entry.page_ranges }}</td>
+              <td>{{ entry.document_year }}</td>
+              <td>{{ entry.extraction_modes }}</td>
+              <td>{{ "Low OCR" if entry.low_ocr_confidence else "OK" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+</body>
+</html>
