@@ -262,7 +262,7 @@ async def test_direct_upload_preflight_dedup_conflict_and_cleanup(  # noqa: PLR0
         max_upload_size_mb=1,
     )
     storage = LocalObjectStorage(tmp_path)
-    app = create_app(settings, engine=db_engine, storage=storage)
+    app = create_app(settings, engine=db_engine, storage=storage, start_job_runner=False)
     factory = create_session_factory(db_engine)
 
     async with (
@@ -511,7 +511,7 @@ async def test_presigned_s3_upload_url_and_commit_guards(  # noqa: PLR0915
         presign_expires_seconds=600,
     )
     fake_s3 = _FakeS3Storage()
-    app = create_app(settings, engine=db_engine, storage=fake_s3)
+    app = create_app(settings, engine=db_engine, storage=fake_s3, start_job_runner=False)
 
     async with (
         app.router.lifespan_context(app),
@@ -688,7 +688,7 @@ async def test_library_isolation_csrf_and_load_sample_completeness(  # noqa: PLR
     storage = LocalObjectStorage(tmp_path)
     await run_seed(settings=settings, engine=db_engine, storage=storage)
 
-    app = create_app(settings, engine=db_engine, storage=storage)
+    app = create_app(settings, engine=db_engine, storage=storage, start_job_runner=False)
     factory = create_session_factory(db_engine)
 
     async with factory() as session:
@@ -1045,7 +1045,7 @@ async def test_cookie_mode_csrf_blocks_missing_or_bad_origin(
         auth_transport="cookie",
     )
     storage = LocalObjectStorage(tmp_path)
-    app = create_app(settings, engine=db_engine, storage=storage)
+    app = create_app(settings, engine=db_engine, storage=storage, start_job_runner=False)
 
     async with (
         app.router.lifespan_context(app),
