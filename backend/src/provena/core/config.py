@@ -640,6 +640,14 @@ class Settings(BaseSettings):
     SYSTEM_COHERE_API_KEY: SecretStr | None = None
     OPENROUTER_DATA_COLLECTION_DENY: bool = False
 
+    # --- Retrieval Defaults ---
+    RETRIEVAL_RRF_K: int = Field(default=60, ge=1, le=1000)
+    RETRIEVAL_WEIGHT_SEMANTIC: float = Field(default=1.0, ge=0.0, le=100.0)
+    RETRIEVAL_WEIGHT_FTS: float = Field(default=1.0, ge=0.0, le=100.0)
+    RETRIEVAL_WEIGHT_EXACT_CODE: float = Field(default=1.5, ge=0.0, le=100.0)
+    RETRIEVAL_DIVERSITY_MAX_PER_DOC: int = Field(default=2, ge=1, le=100)
+    RETRIEVAL_CANDIDATE_POOL_SIZE: int = Field(default=50, ge=1, le=1000)
+
     @field_validator(
         "INTERNAL_WAKEUP_TOKEN",
         "LOCAL_STORAGE_PATH",

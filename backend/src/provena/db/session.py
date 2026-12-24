@@ -208,13 +208,14 @@ def serialize_halfvec_literal(embedding: Sequence[float], expected_dim: int) -> 
     return encoded
 
 
-def build_chunk_embedding_knn_sql(
+def build_chunk_embedding_knn_sql(  # noqa: PLR0913 — explicit SQL builder contract
     *,
     embedding_dim: int,
     supported_dims: Sequence[int] = DEFAULT_INDEXED_EMBEDDING_DIMS,
     document_ids: Sequence[UUID] | None = None,
     tags: Sequence[str] | None = None,
     document_year: int | None = None,
+    only_searchable_documents: bool = False,
 ) -> TextClause:
     """Build the single shared KNN query SQL over chunk_embeddings.
 
@@ -222,9 +223,19 @@ def build_chunk_embedding_knn_sql(
     partial expression HNSW index predicate ``WHERE embedding_dim = D`` at plan time.
     """
     dim = validate_embedding_dim(embedding_dim, supported_dims=supported_dims)
-    needs_chunk_join = document_ids is not None or tags is not None or document_year is not None
+    needs_chunk_join = (
+        document_ids is not None
+        or tags is not None
+        or document_year is not None
+        or only_searchable_documents
+    )
 
-    join_clause = "JOIN document_chunks AS dc ON dc.id = ce.chunk_id\n" if needs_chunk_join else ""
+    join_parts: list[str] = []
+    if needs_chunk_join:
+        join_parts.append("JOIN document_chunks AS dc ON dc.id = ce.chunk_id\n")
+    if only_searchable_documents:
+        join_parts.append("JOIN documents AS d ON d.id = dc.document_id\n")
+    join_clause = "".join(join_parts)
     where_clauses = [
         f"ce.embedding_dim = {dim}",
         "ce.workspace_id = :workspace_id",
@@ -238,6 +249,9 @@ def build_chunk_embedding_knn_sql(
 
     if needs_chunk_join:
         where_clauses.append("dc.workspace_id = :workspace_id")
+    if only_searchable_documents:
+        where_clauses.append("d.workspace_id = :workspace_id")
+        where_clauses.append("d.status NOT IN ('failed', 'cancelled')")
     if document_ids is not None:
         where_clauses.append("dc.document_id = ANY(:document_ids)")
         binds.append(bindparam("document_ids", type_=ARRAY(PG_UUID(as_uuid=True))))
@@ -281,6 +295,7 @@ async def query_chunk_embeddings(  # noqa: PLR0913 — explicit keyword-only que
     document_ids: Sequence[UUID] | None = None,
     tags: Sequence[str] | None = None,
     document_year: int | None = None,
+    only_searchable_documents: bool = False,
 ) -> list[ChunkEmbeddingMatch]:
     """Run iterative-scan cosine KNN search via the single shared chunk_embeddings helper."""
     valid_dim = validate_embedding_dim(embedding_dim, supported_dims=supported_dims)
@@ -293,6 +308,7 @@ async def query_chunk_embeddings(  # noqa: PLR0913 — explicit keyword-only que
         document_ids=document_ids,
         tags=tags,
         document_year=document_year,
+        only_searchable_documents=only_searchable_documents,
     )
     params: dict[str, Any] = {
         "query_embedding": vec_literal,
