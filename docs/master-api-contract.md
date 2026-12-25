@@ -1,10 +1,10 @@
 # Provena — Master REST & Streaming API Contract (`/api/v1`)
 
 > **Status:** Frozen Foundation Contract (`Phase P03` · `[FOUNDATION]`)  
-> **Architecture Source of Truth:** [implementation.md](file:///g:/programming/provena/implementation.md) (`§4.1`, `§4.2`, `§4.3`, `§5`, `§6`, `§7`)  
-> **Product Source of Truth:** [provena_complete_product_requirements_document_prd.md](file:///g:/programming/provena/provena_complete_product_requirements_document_prd.md) (`§4`, `§5`, `§6`, `§7`, `§8`)  
-> **Machine-Readable SSE Schema:** [sse-events.schema.json](file:///g:/programming/provena/contracts/sse-events.schema.json) (JSON Schema Draft 2020-12)  
-> **OpenAPI Snapshot Lifecycle:** [openapi.snapshot.json](file:///g:/programming/provena/contracts/openapi.snapshot.json) (OpenAPI `3.1.0` placeholder frozen in `P03`, deterministically overwritten in `P19`, consumed in `P21`)
+> **Architecture Source of Truth:** `implementation.md` (local-only blueprint, `§4.1`, `§4.2`, `§4.3`, `§5`, `§6`, `§7`)  
+> **Product Source of Truth:** `provena_complete_product_requirements_document_prd.md` (local-only PRD, `§4`, `§5`, `§6`, `§7`, `§8`)  
+> **Machine-Readable SSE Schema:** [sse-events.schema.json](../contracts/sse-events.schema.json) (JSON Schema Draft 2020-12)  
+> **OpenAPI Snapshot Lifecycle:** [openapi.snapshot.json](../contracts/openapi.snapshot.json) (OpenAPI `3.1.0` placeholder frozen in `P03`, deterministically overwritten in `P19`, consumed in `P21`)
 
 ---
 
@@ -25,13 +25,13 @@ This document freezes the shared boundary between **Track 1 (`backend/`, Python 
 - **`P03` (Current):** Holds a minimal valid OpenAPI `3.1.0` placeholder marked with `"x-provena-snapshot-status": "placeholder"` and `"version": "0.0.0-placeholder"`. Do **not** generate frontend types from the placeholder.
 - **`P19` (End of Track 1 — Backend Freeze):** `backend/scripts/export_openapi.py` deterministically exports `create_app().openapi()` (sorted keys, 2-space indent, UTF-8, LF newlines, no placeholder extension) to `contracts/openapi.snapshot.json`. Contract tests assert `export_openapi.py --check` exits `0`.
   ```powershell
-  Set-Location 'g:\programming\provena\backend'
+  Set-Location backend
   uv run python scripts/export_openapi.py
   uv run python scripts/export_openapi.py --check
   ```
 - **`P21` (Track 2 — Frontend Type Generation):**
   ```powershell
-  Set-Location 'g:\programming\provena\frontend'
+  Set-Location frontend
   npx openapi-typescript ../contracts/openapi.snapshot.json -o src/lib/api/generated/schema.d.ts
   ```
   Generated files under `frontend/src/lib/api/generated/` are **never hand-edited**.
@@ -335,7 +335,7 @@ Returned by `GET /api/v1/documents/{document_id}/original-url`, `GET /api/v1/ass
   - `Content-Type: text/event-stream; charset=utf-8`
   - `Cache-Control: no-cache`
   - `X-Accel-Buffering: no` (disables Nginx/Render proxy buffering)
-- **Wire Frame Format:** Standard SSE framing (`event: <name>\ndata: <single-line-json>\n\n`), validated against [sse-events.schema.json](file:///g:/programming/provena/contracts/sse-events.schema.json) as `{ "event": "<name>", "data": { ... } }`.
+- **Wire Frame Format:** Standard SSE framing (`event: <name>\ndata: <single-line-json>\n\n`), validated against [sse-events.schema.json](../contracts/sse-events.schema.json) as `{ "event": "<name>", "data": { ... } }`.
 - **Disconnection & Neon Scale-to-Zero Safety:**
   - Chat stream detects ASGI disconnect (`request.is_disconnected()`) and `/stop` calls, immediately aborting upstream provider HTTP streams and releasing Demo concurrency slots in `finally`.
   - Ingestion stream polls/subscribes **only while the client is connected AND non-terminal jobs exist**, closing cleanly once jobs reach terminal states so an idle open browser tab never prevents Neon from scaling to zero after 5 minutes.

@@ -1,6 +1,6 @@
 # Provena Backend — Render Production Deployment Runbook
 
-Deploy the Provena backend (`g:\programming\provena`, repo `https://github.com/cyphex-0/provena`) as a **Render Free (512 MB RAM) Docker Web Service** paired with **Neon Postgres 17 (`pgvector:0.8.7`)**, **S3-compatible object storage**, and a cross-origin **Vercel** frontend (`AUTH_TRANSPORT=bearer`).
+Deploy the Provena backend (repo `https://github.com/cyphex-0/provena`) as a **Render Free (512 MB RAM) Docker Web Service** paired with **Neon Postgres (`pgvector:0.8.7`)**, **S3-compatible object storage**, and a cross-origin **Vercel** frontend (`AUTH_TRANSPORT=bearer`). For the full dual-env cutover matrix, Cloudflare R2 swap, and custom-domain `cookie` profile, see [deployment-neon-render-vercel.md](deployment-neon-render-vercel.md).
 
 > **Zero secrets policy:** Never commit real values to Git, never paste backend secrets into Vercel, and never echo `.env.docker`, `backend/.env.render`, or `frontend/.env.vercel` contents in logs or CI output.
 
@@ -8,10 +8,10 @@ Deploy the Provena backend (`g:\programming\provena`, repo `https://github.com/c
 
 ## 1. Generate Production CSPRNG Secrets Locally
 
-Run from Windows PowerShell 5.1 inside `g:\programming\provena\backend` (copy output straight into a password manager and Render Dashboard — never commit it):
+Run from Windows PowerShell 5.1 inside `<repo-root>/backend` (copy output straight into a password manager and Render Dashboard — never commit it):
 
 ```powershell
-Set-Location g:\programming\provena\backend
+Set-Location backend
 uv run python -c "import base64, json, secrets; print('BYOK_KEK_KEYS=' + json.dumps({'v1': base64.b64encode(secrets.token_bytes(32)).decode()})); print('BYOK_FINGERPRINT_KEY=' + secrets.token_urlsafe(32)); print('INTERNAL_WAKEUP_TOKEN=' + secrets.token_urlsafe(32))"
 ```
 
@@ -22,14 +22,14 @@ Keep `BYOK_KEK_KEYS` formatted as valid single-line JSON (`{"v1":"<base64-32-byt
 ## 2. Provision External Services
 
 ### A. Neon Postgres 17 (`pgvector:0.8.7`)
-1. Create a Neon project on **PostgreSQL 17** in **Singapore (`aws-ap-southeast-1`)** to match `region: singapore` in [render.yaml](file:///g:/programming/provena/render.yaml).
+1. Create a Neon project on **PostgreSQL 17** in **Singapore (`aws-ap-southeast-1`)** to match `region: singapore` in [render.yaml](../render.yaml).
 2. Copy **both** connection strings (DSN sanitizer strips `sslmode` / `channel_binding` and enables TLS automatically under `DB_SSL_MODE=require`):
    - `DATABASE_URL`: **pooled** (`-pooler`) host, using scheme `postgresql+asyncpg://...`
    - `DATABASE_URL_DIRECT`: **direct** (unpooled) host, using scheme `postgresql+asyncpg://...` (used strictly by Alembic migrations and DDL)
 3. Verify `pgvector` reports `0.8.7` via `/api/v1/ready` after migration (Step 4).
 
 ### B. S3-Compatible Object Storage + CORS Rule
-Create a **private** bucket (e.g., `provena-prod`). Because [render.yaml](file:///g:/programming/provena/render.yaml) sets `S3_ADDRESSING_STYLE="path"` and `UPLOAD_STRATEGY="presigned_s3"`, browser uploads go directly to S3 and PDF previews use HTTP `Range` requests.
+Create a **private** bucket (e.g., `provena-prod`). Because [render.yaml](../render.yaml) sets `S3_ADDRESSING_STYLE="path"` and `UPLOAD_STRATEGY="presigned_s3"`, browser uploads go directly to S3 and PDF previews use HTTP `Range` requests.
 
 > **Card-free S3 options:** `S3_ADDRESSING_STYLE=path` works cleanly with **Neon Object Storage**, **Cloudflare R2**, and card-free S3-compatible alternatives such as **Supabase Storage S3** or **Backblaze B2** (set `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` to match your chosen provider; for R2 use `S3_REGION=auto`).
 
@@ -58,7 +58,7 @@ Create free-tier API keys for the providers wired into `backend/config/provider_
 ## 3. Deploy via Render Blueprint (`render.yaml`)
 
 1. Push your reviewed commits to `main` on `https://github.com/cyphex-0/provena`.
-2. In **Render Dashboard → New → Blueprint**, connect `cyphex-0/provena` (`branch: main`). Render reads repo-root [render.yaml](file:///g:/programming/provena/render.yaml):
+2. In **Render Dashboard → New → Blueprint**, connect `cyphex-0/provena` (`branch: main`). Render reads repo-root [render.yaml](../render.yaml):
    - `runtime: docker`, `plan: free` (512 MB RAM, `WEB_CONCURRENCY=1`, `MAX_CONCURRENT_INGEST_JOBS=1`, `ARGON2_MEMORY_COST_KIB=19456`, `PDF_ISOLATION_MODE=subprocess`)
    - `region: singapore` (immutable after creation — align with Neon's region)
    - `dockerfilePath: ./backend/Dockerfile`, `dockerContext: ./backend`
@@ -112,7 +112,7 @@ Render Free has **no SSH shell**. Run migrations, idempotent seeding, and catalo
 > **`seed_demo.py` safety guard:** `seed_demo.py` refuses to fall back to `LocalObjectStorage` when `STORAGE_BACKEND=s3` and full `Settings` env vars are missing. Load **all** vars from `backend/.env.render` into the current PowerShell process before running the commands below.
 
 ```powershell
-Set-Location g:\programming\provena\backend
+Set-Location backend
 
 # Load backend/.env.render into this shell session only (never prints values)
 Get-Content .env.render | ForEach-Object {
