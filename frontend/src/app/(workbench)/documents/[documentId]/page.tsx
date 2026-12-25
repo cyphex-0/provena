@@ -1,17 +1,31 @@
+import { Suspense } from "react";
+
+import { DocumentInspectorClient } from "@/components/inspector/document-inspector-client";
+import { Skeleton } from "@/components/ui/skeleton";
+
 export interface DocumentInspectorRouteProps {
   params: Promise<{ documentId: string }>;
+}
+
+function DocumentInspectorSkeleton() {
+  return (
+    <div aria-busy="true" className="flex h-full flex-col gap-3 p-4">
+      <Skeleton className="h-10 w-full rounded-lg" />
+      <Skeleton className="h-9 w-full rounded-lg" />
+      <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2">
+        <Skeleton className="min-h-[420px] w-full rounded-xl" />
+        <Skeleton className="min-h-[420px] w-full rounded-xl" />
+      </div>
+    </div>
+  );
 }
 
 export default async function DocumentInspectorPage({ params }: DocumentInspectorRouteProps) {
   const { documentId } = await params;
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-foreground text-xl font-semibold tracking-tight">Document Inspector</h1>
-      <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
-        Side-by-side original page viewer and synced extracted Markdown connect here for document{" "}
-        <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">{documentId}</code>.
-      </p>
-    </div>
+    <Suspense fallback={<DocumentInspectorSkeleton />}>
+      <DocumentInspectorClient documentId={documentId} />
+    </Suspense>
   );
 }
