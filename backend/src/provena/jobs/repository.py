@@ -387,6 +387,47 @@ async def request_cancel_document_jobs(
     return rows[0].id
 
 
+async def request_cancel_workspace_jobs(
+    session: AsyncSession,
+    *,
+    workspace_id: UUID,
+    now: datetime | None = None,
+) -> list[UUID]:
+    """Cooperatively cancel all queued/running jobs scoped to ``workspace_id``."""
+    ts = _utc_now(now)
+    rows = (
+        (
+            await session.execute(
+                select(BackgroundJob)
+                .where(
+                    BackgroundJob.workspace_id == workspace_id,
+                    BackgroundJob.status.in_(("queued", "running")),
+                )
+                .order_by(BackgroundJob.created_at.desc())
+                .with_for_update()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return []
+    cancelled_ids: list[UUID] = []
+    for job in rows:
+        merged = dict(job.progress_json or {})
+        merged["cancel_requested"] = True
+        job.progress_json = merged
+        job.status = "cancelled"
+        job.lease_owner = None
+        job.lease_expires_at = None
+        job.heartbeat_at = None
+        job.next_run_at = None
+        job.updated_at = ts
+        cancelled_ids.append(job.id)
+    await session.flush()
+    return cancelled_ids
+
+
 async def request_cancel_eval_jobs(
     session: AsyncSession,
     *,

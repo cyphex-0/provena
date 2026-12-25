@@ -168,6 +168,7 @@ async def classify_and_resolve_query(  # noqa: PLR0913
     max_history_turns: int = DEFAULT_MAX_HISTORY_TURNS,
     max_history_chars: int = DEFAULT_MAX_HISTORY_CHARS,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> ClassificationResult:
     """Resolve follow-up pronouns from history and classify query via low-TPM fast_router."""
     clean_query = to_nfc(query).strip()
@@ -178,19 +179,30 @@ async def classify_and_resolve_query(  # noqa: PLR0913
         max_history_chars=max_history_chars,
     )
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=messages,
-            temperature=0.0,
-            max_output_tokens=_CLASSIFY_MAX_OUTPUT_TOKENS,
-            response_format_json_schema=CLASSIFY_JSON_SCHEMA,
-            require_structured_output=True,
-        ),
-        role="fast_router",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+    chat_req = ChatRequest(
+        messages=messages,
+        temperature=0.0,
+        max_output_tokens=_CLASSIFY_MAX_OUTPUT_TOKENS,
+        response_format_json_schema=CLASSIFY_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _ClassifyPayload)

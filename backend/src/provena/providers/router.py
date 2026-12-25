@@ -529,6 +529,7 @@ class ModelRouter:
         *,
         owner: CredentialOwner | None,
         state: _RoutingState,
+        strict_byok_only: bool = False,
     ) -> _ResolvedCandidate | None:
         provider = self._catalog.get_provider(provider_id)
         if provider is None:
@@ -570,7 +571,7 @@ class ModelRouter:
                 cooldown=state.cooldowns.get((provider.id, model_id, scope_key)),
             )
 
-        sys_key = _read_system_key(self._settings, provider)
+        sys_key = None if strict_byok_only else _read_system_key(self._settings, provider)
         if sys_key is None or not provider.base_url:
             return None
         deny = (
@@ -630,12 +631,19 @@ class ModelRouter:
         owner: CredentialOwner | None,
         override: ModelRef | None,
         state: _RoutingState,
+        strict_byok_only: bool = False,
     ) -> list[_ResolvedCandidate]:
         refs = self._resolve_candidate_refs(role=role, override=override, state=state)
         resolved: list[_ResolvedCandidate] = []
         seen: set[tuple[str, str, str]] = set()
         for pid, mid in refs:
-            cand = self._build_candidate(pid, mid, owner=owner, state=state)
+            cand = self._build_candidate(
+                pid,
+                mid,
+                owner=owner,
+                state=state,
+                strict_byok_only=strict_byok_only,
+            )
             if cand is None:
                 continue
             dedup_key = (cand.provider_id, cand.model_id, cand.scope_key)
@@ -890,11 +898,16 @@ class ModelRouter:
         workspace_id: UUID | None = None,
         override: ModelRef | None = None,
         on_failover: FailoverCallback | None = None,
+        strict_byok_only: bool = False,
     ) -> ChatResponse:
         owner = owner_from_principal(principal) if principal is not None else None
         state = await self._load_routing_state(owner)
         candidates = self._resolve_candidates(
-            role=role, owner=owner, override=override, state=state
+            role=role,
+            owner=owner,
+            override=override,
+            state=state,
+            strict_byok_only=strict_byok_only,
         )
         base_prompt_tokens = await estimate_chat_base_tokens_async(request)
         now = self._clock()
@@ -1087,11 +1100,16 @@ class ModelRouter:
         workspace_id: UUID | None = None,
         override: ModelRef | None = None,
         on_failover: FailoverCallback | None = None,
+        strict_byok_only: bool = False,
     ) -> AsyncIterator[StreamChunk]:
         owner = owner_from_principal(principal) if principal is not None else None
         state = await self._load_routing_state(owner)
         candidates = self._resolve_candidates(
-            role=role, owner=owner, override=override, state=state
+            role=role,
+            owner=owner,
+            override=override,
+            state=state,
+            strict_byok_only=strict_byok_only,
         )
         base_prompt_tokens = await estimate_chat_base_tokens_async(request)
         now = self._clock()
@@ -1276,6 +1294,7 @@ class ModelRouter:
         principal: Principal | None = None,
         workspace_id: UUID | None = None,
         on_failover: FailoverCallback | None = None,  # noqa: ARG002 — reserved same-space contract
+        strict_byok_only: bool = False,
     ) -> EmbeddingResponse:
         """Execute embeddings STRICTLY within request.profile's space_key (zero cross-space mix)."""
         owner = owner_from_principal(principal) if principal is not None else None
@@ -1285,6 +1304,7 @@ class ModelRouter:
             request.profile.model_id,
             owner=owner,
             state=state,
+            strict_byok_only=strict_byok_only,
         )
         if cand is None:
             raise self._raise_exhausted(
@@ -1389,7 +1409,7 @@ class ModelRouter:
             estimated_cost_usd=cost_usd,
         )
 
-    async def rerank(
+    async def rerank(  # noqa: PLR0913
         self,
         request: RerankRequest,
         *,
@@ -1397,12 +1417,17 @@ class ModelRouter:
         workspace_id: UUID | None = None,
         override: ModelRef | None = None,
         on_failover: FailoverCallback | None = None,
+        strict_byok_only: bool = False,
     ) -> RerankResponse:
         """Run optional 2nd-stage reranking, returning unavailable=True cleanly when absent."""
         owner = owner_from_principal(principal) if principal is not None else None
         state = await self._load_routing_state(owner)
         candidates = self._resolve_candidates(
-            role="reranker", owner=owner, override=override, state=state
+            role="reranker",
+            owner=owner,
+            override=override,
+            state=state,
+            strict_byok_only=strict_byok_only,
         )
         now = self._clock()
         pending_failover: _PendingFailover | None = None

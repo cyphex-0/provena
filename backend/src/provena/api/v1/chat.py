@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import structlog
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -115,6 +115,7 @@ _AUTO_TITLE_MAX_CHARS = 60
 _DEFAULT_CONVERSATION_TITLE = "New conversation"
 _MAX_TAG_LEN = 64
 _MAX_HISTORY_MESSAGES = 12
+_MAX_PROMPT_ABSOLUTE_CHARS = 20_000
 _STOP_WAIT_TIMEOUT_SECONDS = 2.0
 _CACHED_TOKEN_CHUNK_CHARS = 48
 _GENERIC_STREAM_ERROR_MSG = (
@@ -219,6 +220,15 @@ class ChatQueryRequest(BaseModel):
     starter_prompt_id: str | None = Field(default=None, max_length=128)
     turnstile_token: str | None = Field(default=None, max_length=2048)
     pipeline_mode: PipelineMode = "provena"
+
+    @field_validator("prompt")
+    @classmethod
+    def _bound_prompt_length(cls, value: str) -> str:
+        # Validator enforces ceiling pre-cache/pre-DB without altering frozen OpenAPI maxLength.
+        if len(value) > _MAX_PROMPT_ABSOLUTE_CHARS:
+            msg = f"Prompt must be at most {_MAX_PROMPT_ABSOLUTE_CHARS} characters."
+            raise ValueError(msg)
+        return value
 
 
 class MessageStopResponse(BaseModel):
@@ -1692,6 +1702,7 @@ async def query_conversation_sse(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0
         max_hops=ceilings.max_hops,
         max_prompt_chars=ceilings.max_prompt_chars,
         is_demo=is_demo,
+        strict_byok_only=(is_demo and has_byok),
     )
     return StreamingResponse(
         _run_live_pipeline_stream(

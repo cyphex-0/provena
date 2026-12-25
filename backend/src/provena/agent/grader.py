@@ -164,6 +164,7 @@ async def grade_evidence(  # noqa: PLR0913
     max_chunks: int = DEFAULT_GRADE_MAX_CHUNKS,
     max_chars_per_chunk: int = DEFAULT_GRADE_MAX_CHARS_PER_CHUNK,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> GradeResult:
     """Verify retrieved evidence supports every sub-question using bounded fast_router prompt."""
     questions = _clean_items(sub_queries) or (to_nfc(query).strip(),)
@@ -195,22 +196,33 @@ async def grade_evidence(  # noqa: PLR0913
     )
 
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=(
-                ChatMessage(role="system", content=GRADE_SYSTEM_PROMPT),
-                ChatMessage(role="user", content=user_content),
-            ),
-            temperature=0.0,
-            max_output_tokens=_GRADE_MAX_OUTPUT_TOKENS,
-            response_format_json_schema=GRADE_JSON_SCHEMA,
-            require_structured_output=True,
+    chat_req = ChatRequest(
+        messages=(
+            ChatMessage(role="system", content=GRADE_SYSTEM_PROMPT),
+            ChatMessage(role="user", content=user_content),
         ),
-        role="fast_router",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+        temperature=0.0,
+        max_output_tokens=_GRADE_MAX_OUTPUT_TOKENS,
+        response_format_json_schema=GRADE_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _GradePayload)
@@ -250,6 +262,7 @@ async def rewrite_query_for_retry(  # noqa: PLR0913
     principal: Principal | None = None,
     workspace_id: UUID | None = None,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> RewriteResult | None:
     """Rewrite query with EN/BN equivalents for bounded retry; return None if blank/duplicate."""
     missing = _clean_items(unsupported_sub_questions) or (to_nfc(original_query).strip(),)
@@ -264,22 +277,33 @@ async def rewrite_query_for_retry(  # noqa: PLR0913
     )
 
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=(
-                ChatMessage(role="system", content=REWRITE_SYSTEM_PROMPT),
-                ChatMessage(role="user", content=user_content),
-            ),
-            temperature=0.0,
-            max_output_tokens=_REWRITE_MAX_OUTPUT_TOKENS,
-            response_format_json_schema=REWRITE_JSON_SCHEMA,
-            require_structured_output=True,
+    chat_req = ChatRequest(
+        messages=(
+            ChatMessage(role="system", content=REWRITE_SYSTEM_PROMPT),
+            ChatMessage(role="user", content=user_content),
         ),
-        role="fast_router",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+        temperature=0.0,
+        max_output_tokens=_REWRITE_MAX_OUTPUT_TOKENS,
+        response_format_json_schema=REWRITE_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _RewritePayload)

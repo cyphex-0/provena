@@ -68,6 +68,7 @@ class TurnstileVerifier:
             async with httpx.AsyncClient(
                 timeout=self._timeout_seconds,
                 follow_redirects=False,
+                trust_env=False,
                 transport=self._transport,
             ) as client:
                 return await client.post(self._verify_url, data=form_data)

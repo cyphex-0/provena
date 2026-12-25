@@ -1181,6 +1181,7 @@ async def parse_single_vision_page(  # noqa: PLR0913
     persist_page_render: bool = True,
     max_output_tokens: int = DEFAULT_VISION_MAX_OUTPUT_TOKENS,
     blur_threshold: float = DEFAULT_BLUR_LAPLACIAN_THRESHOLD,
+    strict_byok_only: bool = False,
 ) -> VisionPageResult:
     """Parse one page via Vision ``ModelRouter`` without holding semaphore across HTTP."""
     existing_render_key, has_existing_render_asset = await _fetch_existing_render_state(
@@ -1207,13 +1208,23 @@ async def parse_single_vision_page(  # noqa: PLR0913
     )
 
     # Zero semaphore and zero open DB transactions across outbound Vision HTTP.
-    response = await model_router.chat(
-        request,
-        role="vision_parser",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
-    )
+    if strict_byok_only:
+        response = await model_router.chat(
+            request,
+            role="vision_parser",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            request,
+            role="vision_parser",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
 
     parsed = parse_vision_extraction_payload(response)
     confidence = evaluate_ocr_confidence(
@@ -1333,25 +1344,25 @@ async def _resolve_effective_vision_cap(  # noqa: PLR0913
     principal: Principal | None,
     workspace_id: UUID,
     document_id: UUID,
-) -> int | None:
+) -> tuple[int | None, bool]:
     effective_cap: int | None = (
         max_vision_pages if max_vision_pages is not None else settings.MAX_VISION_PAGES_PER_JOB
     )
     if not bypass_vision_limit:
-        return effective_cap
+        return effective_cap, False
     if not verify_byok_owner or session_factory is None:
-        return None
+        return None, True
     catalog = getattr(model_router, "_catalog", None)
     if catalog is not None and await has_active_byok_vision_credential(
         session_factory, principal, catalog
     ):
-        return None
+        return None, True
     logger.warning(
         "vision_limit_bypass_denied_no_byok",
         workspace_id=str(workspace_id),
         document_id=str(document_id),
     )
-    return effective_cap
+    return effective_cap, False
 
 
 async def _record_page_failure(
@@ -1415,7 +1426,7 @@ async def parse_vision_pages(  # noqa: C901, PLR0913
     on_page_done: Callable[[VisionPageResult], Awaitable[None]] | None = None,
 ) -> VisionBatchResult:
     """Process Vision pages sequentially with cap enforcement, RPM pacing, and fault isolation."""
-    effective_cap = await _resolve_effective_vision_cap(
+    effective_cap, used_byok_override = await _resolve_effective_vision_cap(
         settings=settings,
         max_vision_pages=max_vision_pages,
         bypass_vision_limit=bypass_vision_limit,
@@ -1489,6 +1500,7 @@ async def parse_vision_pages(  # noqa: C901, PLR0913
                 persist_page_render=persist_page_render,
                 max_output_tokens=max_output_tokens,
                 blur_threshold=blur_threshold,
+                strict_byok_only=used_byok_override,
             )
         except asyncio.CancelledError:
             raise

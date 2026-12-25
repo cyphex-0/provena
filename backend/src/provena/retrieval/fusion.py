@@ -219,6 +219,7 @@ async def fuse_and_rerank(  # noqa: PLR0913
     principal: Principal | None = None,
     workspace_id: UUID | None = None,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> FusionResult:
     """Fuse ranks via weighted RRF, select diversity-aware rerank pool, optionally rerank."""
     fused = weighted_rrf_fuse(candidates, config=config)
@@ -248,12 +249,22 @@ async def fuse_and_rerank(  # noqa: PLR0913
     if config.rerank_enabled and model_router is not None and len(rerank_pool) > 1:
         docs_payload = tuple(_format_rerank_document(c) for c in rerank_pool)
         try:
-            response = await model_router.rerank(
-                RerankRequest(query=query, documents=docs_payload, top_n=len(rerank_pool)),
-                principal=principal,
-                workspace_id=workspace_id,
-                on_failover=on_failover,
-            )
+            rerank_req = RerankRequest(query=query, documents=docs_payload, top_n=len(rerank_pool))
+            if strict_byok_only:
+                response = await model_router.rerank(
+                    rerank_req,
+                    principal=principal,
+                    workspace_id=workspace_id,
+                    on_failover=on_failover,
+                    strict_byok_only=True,
+                )
+            else:
+                response = await model_router.rerank(
+                    rerank_req,
+                    principal=principal,
+                    workspace_id=workspace_id,
+                    on_failover=on_failover,
+                )
         except (SSRFBlockedError, asyncio.CancelledError):
             raise
         except (

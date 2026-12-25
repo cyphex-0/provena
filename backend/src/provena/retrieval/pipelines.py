@@ -284,20 +284,31 @@ class BasicVectorBaselinePipeline(RetrievalQAPipeline):
 
         user_prompt = _build_baseline_evidence_prompt(validated_query, citations, chunks)
         synth_t0 = time.perf_counter()
-        response = await self._model_router.chat(
-            ChatRequest(
-                messages=(
-                    ChatMessage(role="system", content=_BASELINE_SYSTEM_PROMPT),
-                    ChatMessage(role="user", content=user_prompt),
-                ),
-                temperature=0.0,
-                max_output_tokens=context.max_output_tokens,
+        chat_req = ChatRequest(
+            messages=(
+                ChatMessage(role="system", content=_BASELINE_SYSTEM_PROMPT),
+                ChatMessage(role="user", content=user_prompt),
             ),
-            role="final_synthesizer",
-            principal=context.principal,
-            workspace_id=context.workspace_id,
-            on_failover=_handle_failover,
+            temperature=0.0,
+            max_output_tokens=context.max_output_tokens,
         )
+        if context.strict_byok_only:
+            response = await self._model_router.chat(
+                chat_req,
+                role="final_synthesizer",
+                principal=context.principal,
+                workspace_id=context.workspace_id,
+                on_failover=_handle_failover,
+                strict_byok_only=True,
+            )
+        else:
+            response = await self._model_router.chat(
+                chat_req,
+                role="final_synthesizer",
+                principal=context.principal,
+                workspace_id=context.workspace_id,
+                on_failover=_handle_failover,
+            )
         synth_ms = elapsed_ms(synth_t0)
 
         synth_step = trace.record(
@@ -426,6 +437,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             principal=context.principal,
             workspace_id=context.workspace_id,
             on_failover=on_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         return (
             list(fused.chunks),
@@ -542,6 +554,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             max_history_turns=cfg.max_history_turns,
             max_history_chars=cfg.max_history_chars,
             on_failover=_handle_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         usages.append(cls_res.usage)
         costs.append(cls_res.estimated_cost_usd)
@@ -574,6 +587,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             principal=context.principal,
             workspace_id=context.workspace_id,
             on_failover=_handle_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         usages.append(decomp_res.usage)
         costs.append(decomp_res.estimated_cost_usd)
@@ -669,6 +683,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             max_chunks=fast_router_max_chunks,
             max_chars_per_chunk=cfg.fast_router_max_chars_per_chunk,
             on_failover=_handle_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         usages.append(grade_res.usage)
         costs.append(grade_res.estimated_cost_usd)
@@ -693,6 +708,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
                 principal=context.principal,
                 workspace_id=context.workspace_id,
                 on_failover=_handle_failover,
+                strict_byok_only=context.strict_byok_only,
             )
             if rewrite_res is None:
                 break
@@ -787,6 +803,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             max_chunks=fast_router_max_chunks,
             max_chars_per_chunk=cfg.fast_router_max_chars_per_chunk,
             on_failover=_handle_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         usages.append(conflict_res.usage)
         costs.append(conflict_res.estimated_cost_usd)
@@ -843,6 +860,7 @@ class ProvenaAgenticPipeline(RetrievalQAPipeline):
             principal=context.principal,
             workspace_id=context.workspace_id,
             on_failover=_handle_failover,
+            strict_byok_only=context.strict_byok_only,
         )
         usages.append(synth_out.usage)
         costs.append(synth_out.estimated_cost_usd)

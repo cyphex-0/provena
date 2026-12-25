@@ -99,6 +99,7 @@ async def decompose_query(  # noqa: PLR0913
     principal: Principal | None = None,
     workspace_id: UUID | None = None,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> DecompositionResult:
     """Split a compound query into bounded focused sub-queries via fast_router."""
     clean_query = to_nfc(query).strip()
@@ -118,22 +119,33 @@ async def decompose_query(  # noqa: PLR0913
         f"Question:\n{escape_untrusted_text(clean_query)}"
     )
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=(
-                ChatMessage(role="system", content=DECOMPOSE_SYSTEM_PROMPT),
-                ChatMessage(role="user", content=user_content),
-            ),
-            temperature=0.0,
-            max_output_tokens=_DECOMPOSE_MAX_OUTPUT_TOKENS,
-            response_format_json_schema=DECOMPOSE_JSON_SCHEMA,
-            require_structured_output=True,
+    chat_req = ChatRequest(
+        messages=(
+            ChatMessage(role="system", content=DECOMPOSE_SYSTEM_PROMPT),
+            ChatMessage(role="user", content=user_content),
         ),
-        role="fast_router",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+        temperature=0.0,
+        max_output_tokens=_DECOMPOSE_MAX_OUTPUT_TOKENS,
+        response_format_json_schema=DECOMPOSE_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _DecomposePayload)

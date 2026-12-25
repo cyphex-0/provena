@@ -7,12 +7,13 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 
-from provena.api.deps import CsrfCheckDep, DbSessionDep, PrincipalDep, StorageDep
+from provena.api.deps import CsrfCheckDep, DbSessionDep, JobRunnerDep, PrincipalDep, StorageDep
 from provena.auth.dependencies import get_workspace_for_mutation
 from provena.core.errors import NotFoundError, ProvenaValidationError
 from provena.db.models.chat import Conversation
 from provena.db.models.document import Document
 from provena.db.models.workspace import Workspace
+from provena.jobs.repository import request_cancel_workspace_jobs
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
@@ -201,12 +202,19 @@ async def delete_workspace(
     db: DbSessionDep,
     storage: StorageDep,
     principal: PrincipalDep,
+    job_runner: JobRunnerDep,
     _csrf: CsrfCheckDep,
 ) -> WorkspaceDeleteResponse:
     workspace = await get_workspace_for_mutation(workspace_id, principal, db)
     target_id = workspace.id
     if db.in_transaction():
         await db.rollback()
+
+    now = datetime.now(UTC)
+    async with db.begin():
+        cancelled_job_ids = await request_cancel_workspace_jobs(db, workspace_id=target_id, now=now)
+    for job_id in cancelled_job_ids:
+        job_runner.signal_cancel(job_id)
 
     # Delete stored files BEFORE committing DB row deletion so transient storage failures
     # leave the DB row intact and cleanly retryable (delete_prefix is idempotent).

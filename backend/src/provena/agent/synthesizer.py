@@ -236,6 +236,7 @@ async def synthesize_answer(  # noqa: PLR0913
     principal: Principal | None = None,
     workspace_id: UUID | None = None,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> SynthesisOutput:
     """Synthesize grounded answer via high-context final_synthesizer with secret scrubbing."""
     messages = build_synthesizer_messages(
@@ -246,19 +247,30 @@ async def synthesize_answer(  # noqa: PLR0913
         conflict=conflict,
     )
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=messages,
-            temperature=0.0,
-            max_output_tokens=max_output_tokens,
-            response_format_json_schema=SYNTHESIS_JSON_SCHEMA,
-            require_structured_output=True,
-        ),
-        role="final_synthesizer",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+    chat_req = ChatRequest(
+        messages=messages,
+        temperature=0.0,
+        max_output_tokens=max_output_tokens,
+        response_format_json_schema=SYNTHESIS_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="final_synthesizer",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="final_synthesizer",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _SynthesisPayload)

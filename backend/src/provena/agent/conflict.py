@@ -326,6 +326,7 @@ async def analyze_conflicts(  # noqa: PLR0913
     max_chunks: int = DEFAULT_CONFLICT_MAX_CHUNKS,
     max_chars_per_chunk: int = DEFAULT_CONFLICT_MAX_CHARS_PER_CHUNK,
     on_failover: FailoverCallback | None = None,
+    strict_byok_only: bool = False,
 ) -> ConflictAnalysisResult:
     """Compare retrieved passages across distinct documents using bounded fast_router prompt."""
     if len({c.document_id for c in chunks}) < 2:  # noqa: PLR2004
@@ -368,22 +369,33 @@ async def analyze_conflicts(  # noqa: PLR0913
     user_content = f"Question:\n{escape_untrusted_text(query)}\n\nEvidence:\n{evidence_blocks}"
 
     t0 = time.perf_counter()
-    response = await model_router.chat(
-        ChatRequest(
-            messages=(
-                ChatMessage(role="system", content=CONFLICT_SYSTEM_PROMPT),
-                ChatMessage(role="user", content=user_content),
-            ),
-            temperature=0.0,
-            max_output_tokens=_CONFLICT_MAX_OUTPUT_TOKENS,
-            response_format_json_schema=CONFLICT_JSON_SCHEMA,
-            require_structured_output=True,
+    chat_req = ChatRequest(
+        messages=(
+            ChatMessage(role="system", content=CONFLICT_SYSTEM_PROMPT),
+            ChatMessage(role="user", content=user_content),
         ),
-        role="fast_router",
-        principal=principal,
-        workspace_id=workspace_id,
-        on_failover=on_failover,
+        temperature=0.0,
+        max_output_tokens=_CONFLICT_MAX_OUTPUT_TOKENS,
+        response_format_json_schema=CONFLICT_JSON_SCHEMA,
+        require_structured_output=True,
     )
+    if strict_byok_only:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+            strict_byok_only=True,
+        )
+    else:
+        response = await model_router.chat(
+            chat_req,
+            role="fast_router",
+            principal=principal,
+            workspace_id=workspace_id,
+            on_failover=on_failover,
+        )
     duration_ms = elapsed_ms(t0)
 
     parsed = parse_structured_payload(response, _ConflictResponsePayload)

@@ -192,6 +192,7 @@ class PipelineContext:
     max_hops: int = 2
     max_prompt_chars: int | None = None
     is_demo: bool = False
+    strict_byok_only: bool = False
     on_failover: FailoverCallback | None = None
 
 

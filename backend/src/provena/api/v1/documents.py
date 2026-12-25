@@ -1098,6 +1098,7 @@ async def delete_document(
     db: DbSessionDep,
     storage: StorageDep,
     principal: PrincipalDep,
+    job_runner: JobRunnerDep,
     _csrf: CsrfCheckDep,
 ) -> DocumentDeleteResponse:
     doc = (
@@ -1114,6 +1115,11 @@ async def delete_document(
     if db.in_transaction():
         await db.rollback()
 
+    now = datetime.now(UTC)
+    async with db.begin():
+        cancelled_job_id = await request_cancel_document_jobs(db, document_id=target_id, now=now)
+    job_runner.signal_cancel(cancelled_job_id)
+
     await storage.delete(orig_key)
     await storage.delete_prefix(f"workspaces/{ws_id}/documents/{target_id}/")
 
@@ -1125,13 +1131,32 @@ async def delete_document(
     return DocumentDeleteResponse(deleted=True, document_id=target_id)
 
 
+async def _cancel_documents_jobs_and_signal(
+    db: AsyncSession,
+    job_runner: JobRunnerDep,
+    target_ids: list[UUID],
+) -> None:
+    if not target_ids:
+        return
+    now = datetime.now(UTC)
+    cancelled_job_ids: list[UUID] = []
+    async with db.begin():
+        for doc_id in target_ids:
+            cancelled_id = await request_cancel_document_jobs(db, document_id=doc_id, now=now)
+            if cancelled_id is not None:
+                cancelled_job_ids.append(cancelled_id)
+    for job_id in cancelled_job_ids:
+        job_runner.signal_cancel(job_id)
+
+
 @router.post("/workspaces/{workspace_id}/documents/bulk", response_model=BulkDocumentsResponse)
-async def bulk_documents_action(
+async def bulk_documents_action(  # noqa: PLR0913, PLR0917
     workspace_id: UUID,
     payload: BulkDocumentsRequest,
     db: DbSessionDep,
     storage: StorageDep,
     principal: PrincipalDep,
+    job_runner: JobRunnerDep,
     _csrf: CsrfCheckDep,
 ) -> BulkDocumentsResponse:
     await get_workspace_for_mutation(workspace_id, principal, db)
@@ -1168,15 +1193,17 @@ async def bulk_documents_action(
             document_ids=affected_ids,
         )
 
-    # delete_selected: capture keys before rollback, delete storage first, then cascade DB rows.
+    # delete_selected: cancel active jobs, delete storage first, then cascade DB rows.
     delete_targets = [(doc.id, doc.original_storage_key, doc.workspace_id) for doc in target_docs]
     if db.in_transaction():
         await db.rollback()
+
+    target_ids = [doc_id for doc_id, _, _ in delete_targets]
+    await _cancel_documents_jobs_and_signal(db, job_runner, target_ids)
+
     for doc_id, orig_key, ws_id in delete_targets:
         await storage.delete(orig_key)
         await storage.delete_prefix(f"workspaces/{ws_id}/documents/{doc_id}/")
-
-    target_ids = [doc_id for doc_id, _, _ in delete_targets]
     if target_ids:
         async with db.begin():
             await db.execute(
