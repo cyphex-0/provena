@@ -1,11 +1,30 @@
+import { Suspense } from "react";
+
+import { EvalsDashboard } from "@/components/evals/evals-dashboard";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function EvalsPageFallback() {
+  return (
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-44" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <Skeleton className="h-20 w-full rounded-xl" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, idx) => (
+          <Skeleton key={idx} className="h-28 w-full rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
+
 export default function EvalsPage() {
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-foreground text-xl font-semibold tracking-tight">Eval Dashboard</h1>
-      <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
-        Golden dataset runs, KPI scorecard, and A/B baseline comparisons connect here in the next
-        phase.
-      </p>
-    </div>
+    <Suspense fallback={<EvalsPageFallback />}>
+      <EvalsDashboard />
+    </Suspense>
   );
 }
