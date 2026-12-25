@@ -14,9 +14,13 @@
 ![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
 ![Node 24.x](https://img.shields.io/badge/Node-24.x-339933?logo=nodedotjs&logoColor=white)
 
-> **Live Demo:** [https://provena-cyphex.vercel.app](https://provena-cyphex.vercel.app) *(the Render Free API tier may take ~50s to wake on the first request)*
+> **Live Demo:** [https://provena-cyphex.vercel.app](https://provena-cyphex.vercel.app) *(the Render Free API tier may take ~28–60s to wake on the first request)*
 
-Provena is a full-stack, provider-agnostic document intelligence and multi-document cross-checking platform for digital, scanned, and bilingual English/Bengali PDFs. It pairs grounded evidence citations (`[[cN]]`), Bring-Your-Own-Key (BYOK) multi-provider routing with automatic failover, and a resumable A/B evaluation harness measuring retrieval recall, faithfulness, correctness, abstention accuracy, latency, and cost.
+Provena is a full-stack, provider-agnostic document intelligence, multi-document cross-checking, and automated evaluation platform for digital, scanned, table-heavy, and bilingual English/Bengali PDFs. Unlike generic "chat with PDF" wrappers, Provena is built on **three non-negotiable product pillars**:
+
+1. **Reliability (Zero-Hallucination & Multi-Document Accuracy):** Smart page-by-page ingestion (digital fast-path + Vision OCR + Bijoy/broken-CMap fallback + cross-page table stitching), hybrid search combining exact alphanumeric ID lookup (`BRPD-14`, `ERR_409_IDEMPOTENCY`) with semantic vectors, multi-hop cross-document conflict detection, and a strict abstain policy returning `Not Found` when evidence is missing.
+2. **Transparency (Verifiable Provenance & Live Reasoning):** Every factual claim is backed by clickable inline citation pills (`[[cN]]`), a dual-tab Inspector pairing the original Source Inspector with a millisecond-timed **Decision Trace**, and Side-by-Side PDF/Markdown verification.
+3. **Measurability (Built-In Automated Evaluation Benchmarks):** A resumable A/B Evaluation Harness running 36 golden test cases compares **Basic Vector RAG** against **Provena** across Retrieval Recall, Faithfulness, Answer Correctness, Abstain Accuracy, separated Inference Latency, and Cost — operating at `$0` on free-tier pools with automatic failover and BYOK support.
 
 ---
 
@@ -43,18 +47,18 @@ All **6 Next.js 16 App Router screens** are implemented with strict TypeScript, 
 
 ---
 
-## Architecture & Repository Layout
+## Architecture & Dual-Environment Topology
 
 ```mermaid
 flowchart LR
     Browser["Browser (6 Next.js 16 Screens)"]
-    Next["Next.js 16 (App Router, Nonce CSP)"]
-    API["FastAPI v1 API (9 Routers, 57 Paths / 66 Ops)"]
+    Next["Next.js 16 (Local Docker / Vercel Hobby, Nonce CSP)"]
+    API["FastAPI v1 API (Local Docker / Render Free, --workers 1)"]
     Jobs["Event-Driven DB Job Runner (subprocess PDF/WeasyPrint)"]
     Router["ModelRouter + Cooldown Breaker (9 Providers, 20 Models)"]
     Guard["7-Layer DemoGuard + Optional Turnstile"]
-    DB[("PostgreSQL 17 + pgvector 0.8.7 (27 Tables, HNSW)")]
-    Store[("ObjectStorage (Local FS or S3 s3v4)")]
+    DB[("PostgreSQL + pgvector 0.8.7 (Local PG17 / Neon Free)")]
+    Store[("ObjectStorage (Local FS / S3 path-style: Neon / Supabase / R2)")]
     Redis[("Optional Redis 7 (--profile redis)")]
 
     Browser --> Next --> API
@@ -70,6 +74,16 @@ flowchart LR
     API --> DB
 ```
 
+| Layer | Local Docker Profile (`.env.docker`) | Cloud `$0` Profile (`.env.cloud` — Env-Only Swap) |
+| :--- | :--- | :--- |
+| **Database** | `pgvector/pgvector:0.8.7-pg17` (`DB_POOL_MODE=direct`, `DB_SSL_MODE=disable`) | **Neon Free** (`-pooler` `DB_POOL_MODE=pgbouncer` + `NullPool`, `DB_SSL_MODE=require`, direct URL for Alembic; live staging currently `PG18.7` with `vector 0.8.7`, `pg_trgm 1.6`, `citext 1.8`) |
+| **Object Storage** | `STORAGE_BACKEND=local` (`/data/storage` + HMAC-signed Range URLs) | `STORAGE_BACKEND=s3`, `S3_ADDRESSING_STYLE=path` (Neon 5 GB Object Storage, active Supabase Storage S3, or drop-in **Cloudflare R2** env swap) |
+| **Upload Path** | `UPLOAD_STRATEGY=direct_backend` (multipart stream to FastAPI) | `UPLOAD_STRATEGY=presigned_s3` (direct browser PUT bypassing Vercel's `4.5 MB` cap) |
+| **Auth Transport** | `AUTH_TRANSPORT=cookie` (`HttpOnly; SameSite=Lax` + CSRF Origin check) | `AUTH_TRANSPORT=bearer` (cross-origin PSL; optional same-site custom-domain `cookie` profile documented) |
+| **Backend Hosting** | Docker `backend` (`uvicorn --workers 1`, `512m` memtest verified) | **Render Free** ([render.yaml](render.yaml), DB-free `/api/v1/health`, `uvicorn --workers 1`) |
+| **Frontend Hosting** | Docker `frontend` (`node:24.24-slim`, standalone) | **Vercel Hobby** (6 `NEXT_PUBLIC_*` vars only; `Node 26.x` live runtime) |
+| **Bot Shield** | `TURNSTILE_MODE=off` | `TURNSTILE_MODE=optional` (uncached custom Demo queries only) |
+
 ```text
 .
 ├── .github/
@@ -83,7 +97,7 @@ flowchart LR
 │   ├── alembic/versions/          # Reversible migrations (0001, 0002; 27 tables)
 │   ├── config/                    # Externalized provider_catalog.json & pricing_catalog.json
 │   ├── scripts/                   # export_openapi.py, verify_catalog.py
-│   ├── seed/                      # Idempotent zero-AI Demo corpus & golden eval dataset
+│   ├── seed/                      # Idempotent zero-AI Demo corpus & 36-case golden eval dataset
 │   ├── src/provena/               # FastAPI app, agent, auth, chat, core, db, demo, evaluation, export, ingestion, jobs, providers, retrieval, storage
 │   ├── tests/                     # 43 unit, 18 integration, 3 contract, plus e2e_upstream/ mock server
 │   ├── Dockerfile                 # Multi-stage non-root python:3.12-slim + Noto Sans Bengali
@@ -103,7 +117,10 @@ flowchart LR
 │   └── sse-events.schema.json     # Draft 2020-12 JSON Schema for chat & ingestion SSE payloads
 ├── docs/
 │   ├── master-api-contract.md     # Wire contract, auth/upload modes, and [[cN]] citation spec
-│   └── render-deployment.md       # Render + Neon + S3 + Vercel production deployment runbook
+│   ├── deployment-neon-render-vercel.md # Full env-only cloud cutover, R2 swap & custom-domain cookie runbook
+│   ├── render-deployment.md       # Render Blueprint deployment & remote Neon migration guide
+│   ├── provider-rotation-guide.md # Zero-code catalog updates, verify_catalog.py & KEK rotation
+│   └── demo-video-script.md       # 60-second portfolio demo recording script & shot checklist
 ├── docker-compose.yml             # Local full stack (postgres, backend, frontend, optional redis)
 ├── docker-compose.memtest.yml     # 512 MB / 0.25 vCPU resource-cap override simulating Render Free
 ├── render.yaml                    # Render Free Blueprint for provena-api
@@ -129,7 +146,7 @@ flowchart LR
 | **Database & Search** | PostgreSQL `17` (`pgvector/pgvector:0.8.7-pg17`), `pgvector>=0.5.1`, `pg_trgm`, `citext`, SQLAlchemy `>=2` (`[asyncio]`), `asyncpg>=0.32.0`, Alembic `>=1.20.1` |
 | **Storage & Security** | Local FS + S3 (`boto3>=1.45.6`, path-style `s3v4`), `cryptography>=51.0.1` (`AES-256-GCM`), `argon2-cffi>=25.1.0`, `httpx>=0.29.0` |
 | **Documents & Export** | `pypdfium2>=5.16.0`, `pdfplumber>=0.11.11`, `Pillow>=13.0.0`, `charset-normalizer>=3.5.3`, `tiktoken>=0.14.0`, `markdown-it-py>=4.4.0`, `nh3>=0.3.8`, `jinja2>=3.1.6`, `weasyprint>=70.0` (`fonts-noto-core`) |
-| **Frontend** | Node.js `24.x` (`node:24.24-slim`), Next.js `16.5.3` (Turbopack), React `19.3.1`, TypeScript `^5` (`strict`), Tailwind CSS `4.3.3` |
+| **Frontend** | Node.js `24.x` (`node:24.24-slim`), Next.js `16.5.3` (Turbopack), React `19.3.1`, TypeScript `^5` (`strict`), Tailwind CSS `4.3.5` |
 | **Frontend Libraries** | TanStack Query `^5.108.9`, Zustand `^5.1.1`, Zod `^4.6.7`, `react-pdf` `11.1.0`, `pdfjs-dist` `6.5.438`, Recharts `^3.11.3`, `@dnd-kit/*`, `@marsidev/react-turnstile`, `react-markdown`, `rehype-sanitize`, `remark-gfm`, `radix-ui`, `sonner` |
 | **Testing & Quality** | `pytest>=9.2.0`, `pytest-asyncio>=1.5.0`, `hypothesis>=6.177.1`, `respx>=0.23.1`, `ruff>=0.17.8` (`ALL`), `mypy>=2.5.0` (`strict`), Vitest `^5.1.2`, Playwright `^1.66.1`, `@axe-core/playwright` `^4.14.1`, ESLint `^10`, Prettier `^3.10.3`, `openapi-typescript` `^7.13.0` |
 | **Deployment** | Docker Compose, Render Free ([render.yaml](render.yaml)), Vercel Hobby, Neon Postgres 17 + S3-compatible object storage, optional Redis `7-alpine` |
@@ -143,28 +160,35 @@ flowchart LR
 - **[`uv`](https://docs.astral.sh/uv/)** (Python `3.12`)
 - **Node.js `24.x`** and **npm**
 
-### Option A: Full Stack with Docker Compose
+### Option A: 1-Command Local Docker Quickstart
 
-1. Copy [.env.docker.example](.env.docker.example) to `.env.docker` (gitignored) and replace every `CHANGE_ME_*` value using Python CSPRNG helpers inside `backend/`:
-   ```bash
-   cp .env.docker.example .env.docker
-   cd backend
-   uv sync --frozen
-   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
-   uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
-   cd ..
-   ```
-2. Boot PostgreSQL, Backend (`http://localhost:8000`), and Frontend (`http://localhost:3000`):
-   ```bash
-   docker compose --env-file .env.docker up -d --build --wait
-   docker compose --env-file .env.docker exec backend alembic upgrade head
-   docker compose --env-file .env.docker exec backend python seed/seed_demo.py
-   ```
-   *(Optional)* Simulate Render Free 512 MB / 0.25 vCPU caps:
-   ```bash
-   docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.memtest.yml up -d
-   ```
-   *(Optional)* Enable Redis rate limiting with `--profile redis` and `REDIS_URL=redis://redis:6379/0`.
+> First copy [.env.docker.example](.env.docker.example) to `.env.docker` (gitignored) and replace every `CHANGE_ME_*` placeholder using Python `secrets` inside `backend/` (see generators below — do not use `openssl` on Windows). The containers intentionally do **not** run migrations or seeding automatically at boot.
+
+**Generate secrets (run inside `backend/` after `uv sync --frozen`):**
+```bash
+cp .env.docker.example .env.docker
+cd backend
+uv sync --frozen
+uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+cd ..
+```
+
+**1-command boot + migrate + zero-AI Demo seed:**
+- **macOS / Linux (Bash):**
+  ```bash
+  docker compose --env-file .env.docker up -d --build --wait && docker compose --env-file .env.docker exec backend alembic upgrade head && docker compose --env-file .env.docker exec backend python seed/seed_demo.py
+  ```
+- **Windows PowerShell 5.1:**
+  ```powershell
+  docker compose --env-file .env.docker up -d --build --wait; if ($LASTEXITCODE -eq 0) { docker compose --env-file .env.docker exec backend alembic upgrade head }; if ($LASTEXITCODE -eq 0) { docker compose --env-file .env.docker exec backend python seed/seed_demo.py }
+  ```
+
+*(Optional)* Simulate Render Free 512 MB / 0.25 vCPU caps:
+```bash
+docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.memtest.yml up -d
+```
+*(Optional)* Enable Redis rate limiting with `--profile redis` and `REDIS_URL=redis://redis:6379/0`.
 
 ### Option B: Local Host Development (`uv` + `npm` + Postgres container)
 
@@ -341,6 +365,10 @@ cd frontend && PLAYWRIGHT_LIVE=1 npx playwright test src/tests/e2e/live --report
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Local setup, CI-parity commands, contract/migration rules, and commit conventions
 - [SECURITY.md](SECURITY.md) — Private vulnerability reporting and defense-in-depth overview
 - [docs/master-api-contract.md](docs/master-api-contract.md) — Frozen REST/SSE contract and `[[cN]]` citation specification
-- [docs/render-deployment.md](docs/render-deployment.md) — Production deployment, migration, seed, and smoke-check runbook
+- [docs/deployment-neon-render-vercel.md](docs/deployment-neon-render-vercel.md) — Env-only cutover runbook (Neon, Object Storage / Supabase S3 / R2, Render Free, Vercel Hobby, Turnstile, custom-domain `cookie` profile)
+- [docs/render-deployment.md](docs/render-deployment.md) — Render Blueprint setup, remote Neon migration/seed, and smoke-check runbook
+- [docs/provider-rotation-guide.md](docs/provider-rotation-guide.md) — Zero-code `provider_catalog.json` / `pricing_catalog.json` updates, `verify_catalog.py --strict`, privacy/quota toggles, and zero-downtime `BYOK_KEK_KEYS` rotation
+- [docs/demo-video-script.md](docs/demo-video-script.md) — 60-second portfolio demo recording script & shot checklist
 - [DESIGN.md](DESIGN.md) & [PRODUCT.md](PRODUCT.md) — Design system and product specifications
+- `implementation.md` — Local-only master architecture blueprint (gitignored; not tracked on GitHub)
 - [LICENSE](LICENSE) — MIT License © 2026 `cyphex-0`
