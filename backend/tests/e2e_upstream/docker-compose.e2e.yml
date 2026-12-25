@@ -1,0 +1,40 @@
+# Test-only Compose override for Prompt 32 (P31) live Docker E2E.
+# Invoke with --project-directory . so bind mounts resolve reliably:
+#   docker compose --project-directory . --env-file .env.docker \
+#     -f docker-compose.yml -f backend/tests/e2e_upstream/docker-compose.e2e.yml up -d --wait
+# Never used in production or default docker compose up.
+
+services:
+  mock-upstream:
+    image: provena-backend
+    restart: "no"
+    entrypoint: ["python", "/e2e/mock_server.py"]
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ./backend/tests/e2e_upstream:/e2e:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+
+  backend:
+    environment:
+      PROVIDER_CATALOG_PATH: /e2e/test_provider_catalog.json
+      ALLOW_PRIVATE_CUSTOM_ENDPOINTS: "true"
+      ALLOW_HTTP_CUSTOM_ENDPOINTS: "true"
+      VISION_RPM_PACING_MS: "0"
+      SYSTEM_GEMINI_API_KEY: "e2e-mock-gemini-token"
+      SYSTEM_OPENROUTER_API_KEY: "e2e-mock-openrouter-token"
+      SYSTEM_GROQ_API_KEY: "e2e-mock-groq-token"
+      SYSTEM_CF_API_TOKEN: "e2e-mock-cf-token"
+      SYSTEM_CF_ACCOUNT_ID: "e2e-mock-account"
+    volumes:
+      - ./backend/tests/e2e_upstream:/e2e:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-upstream:
+        condition: service_healthy
