@@ -1,0 +1,719 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T09:46:00Z",
+  "title": "Design System: Provena",
+  "extensions": {
+    "colorMeta": {
+      "chart-paper-ground": {
+        "role": "neutral",
+        "displayName": "Chart Paper Ground",
+        "canonical": "oklch(0.988 0.004 220)",
+        "tonalRamp": [
+          "oklch(0.16 0.014 220)",
+          "oklch(0.26 0.012 220)",
+          "oklch(0.38 0.01 220)",
+          "oklch(0.52 0.008 220)",
+          "oklch(0.68 0.006 220)",
+          "oklch(0.82 0.005 220)",
+          "oklch(0.92 0.004 220)",
+          "oklch(0.988 0.004 220)"
+        ]
+      },
+      "chart-paper-surface": {
+        "role": "neutral",
+        "displayName": "Chart Paper Surface",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.28 0 0)",
+          "oklch(0.42 0 0)",
+          "oklch(0.56 0 0)",
+          "oklch(0.7 0 0)",
+          "oklch(0.84 0 0)",
+          "oklch(0.94 0 0)",
+          "oklch(1 0 0)"
+        ]
+      },
+      "chart-paper-subtle": {
+        "role": "neutral",
+        "displayName": "Chart Paper Subtle",
+        "canonical": "oklch(0.962 0.007 228)",
+        "tonalRamp": [
+          "oklch(0.16 0.018 228)",
+          "oklch(0.27 0.016 228)",
+          "oklch(0.4 0.014 228)",
+          "oklch(0.54 0.012 228)",
+          "oklch(0.69 0.01 228)",
+          "oklch(0.82 0.009 228)",
+          "oklch(0.91 0.008 228)",
+          "oklch(0.962 0.007 228)"
+        ]
+      },
+      "deep-admiralty-blue": {
+        "role": "primary",
+        "displayName": "Deep Admiralty Blue",
+        "canonical": "oklch(0.365 0.088 242)",
+        "tonalRamp": [
+          "oklch(0.17 0.048 242)",
+          "oklch(0.26 0.068 242)",
+          "oklch(0.365 0.088 242)",
+          "oklch(0.48 0.105 236)",
+          "oklch(0.61 0.108 228)",
+          "oklch(0.74 0.085 224)",
+          "oklch(0.86 0.048 222)",
+          "oklch(0.955 0.018 220)"
+        ]
+      },
+      "deep-admiralty-foreground": {
+        "role": "primary",
+        "displayName": "Deep Admiralty Foreground",
+        "canonical": "oklch(0.985 0.004 220)",
+        "tonalRamp": [
+          "oklch(0.16 0.012 220)",
+          "oklch(0.28 0.01 220)",
+          "oklch(0.42 0.008 220)",
+          "oklch(0.56 0.007 220)",
+          "oklch(0.7 0.006 220)",
+          "oklch(0.83 0.005 220)",
+          "oklch(0.92 0.004 220)",
+          "oklch(0.985 0.004 220)"
+        ]
+      },
+      "maritime-slate-rail": {
+        "role": "secondary",
+        "displayName": "Maritime Slate Rail",
+        "canonical": "oklch(0.235 0.036 242)",
+        "tonalRamp": [
+          "oklch(0.132 0.022 244)",
+          "oklch(0.235 0.036 242)",
+          "oklch(0.315 0.044 240)",
+          "oklch(0.44 0.038 238)",
+          "oklch(0.58 0.03 236)",
+          "oklch(0.72 0.024 234)",
+          "oklch(0.85 0.016 230)",
+          "oklch(0.945 0.01 225)"
+        ]
+      },
+      "maritime-slate-rail-accent": {
+        "role": "secondary",
+        "displayName": "Maritime Slate Rail Accent",
+        "canonical": "oklch(0.315 0.044 240)",
+        "tonalRamp": [
+          "oklch(0.15 0.028 242)",
+          "oklch(0.235 0.038 241)",
+          "oklch(0.315 0.044 240)",
+          "oklch(0.45 0.042 238)",
+          "oklch(0.59 0.034 236)",
+          "oklch(0.73 0.026 234)",
+          "oklch(0.86 0.018 230)",
+          "oklch(0.95 0.01 226)"
+        ]
+      },
+      "maritime-slate-rail-border": {
+        "role": "secondary",
+        "displayName": "Maritime Slate Rail Border",
+        "canonical": "oklch(0.325 0.036 240)",
+        "tonalRamp": [
+          "oklch(0.16 0.024 242)",
+          "oklch(0.255 0.026 240)",
+          "oklch(0.325 0.036 240)",
+          "oklch(0.46 0.032 238)",
+          "oklch(0.6 0.028 236)",
+          "oklch(0.74 0.022 234)",
+          "oklch(0.86 0.014 230)",
+          "oklch(0.945 0.008 228)"
+        ]
+      },
+      "maritime-slate-rail-fg": {
+        "role": "neutral",
+        "displayName": "Maritime Slate Rail Ink",
+        "canonical": "oklch(0.945 0.01 225)",
+        "tonalRamp": [
+          "oklch(0.16 0.02 225)",
+          "oklch(0.28 0.018 225)",
+          "oklch(0.42 0.016 225)",
+          "oklch(0.56 0.014 225)",
+          "oklch(0.7 0.012 225)",
+          "oklch(0.82 0.011 225)",
+          "oklch(0.9 0.01 225)",
+          "oklch(0.945 0.01 225)"
+        ]
+      },
+      "maritime-slate-rail-muted": {
+        "role": "neutral",
+        "displayName": "Maritime Slate Rail Muted",
+        "canonical": "oklch(0.755 0.022 232)",
+        "tonalRamp": [
+          "oklch(0.18 0.026 232)",
+          "oklch(0.3 0.024 232)",
+          "oklch(0.44 0.024 232)",
+          "oklch(0.58 0.022 232)",
+          "oklch(0.7 0.02 232)",
+          "oklch(0.755 0.022 232)",
+          "oklch(0.87 0.014 230)",
+          "oklch(0.95 0.008 228)"
+        ]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Ink Primary",
+        "canonical": "oklch(0.205 0.028 242)",
+        "tonalRamp": [
+          "oklch(0.145 0.028 242)",
+          "oklch(0.205 0.028 242)",
+          "oklch(0.34 0.026 240)",
+          "oklch(0.48 0.022 236)",
+          "oklch(0.62 0.018 232)",
+          "oklch(0.76 0.014 230)",
+          "oklch(0.88 0.01 228)",
+          "oklch(0.95 0.006 226)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "oklch(0.47 0.024 236)",
+        "tonalRamp": [
+          "oklch(0.16 0.024 236)",
+          "oklch(0.28 0.024 236)",
+          "oklch(0.39 0.024 236)",
+          "oklch(0.47 0.024 236)",
+          "oklch(0.6 0.02 234)",
+          "oklch(0.715 0.018 232)",
+          "oklch(0.85 0.012 230)",
+          "oklch(0.945 0.008 228)"
+        ]
+      },
+      "hairline-border": {
+        "role": "neutral",
+        "displayName": "Hairline Border",
+        "canonical": "oklch(0.885 0.012 230)",
+        "tonalRamp": [
+          "oklch(0.18 0.02 236)",
+          "oklch(0.305 0.024 240)",
+          "oklch(0.44 0.02 236)",
+          "oklch(0.58 0.016 234)",
+          "oklch(0.72 0.014 232)",
+          "oklch(0.82 0.013 230)",
+          "oklch(0.885 0.012 230)",
+          "oklch(0.955 0.008 228)"
+        ]
+      },
+      "hairline-border-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Border Strong",
+        "canonical": "oklch(0.775 0.018 232)",
+        "tonalRamp": [
+          "oklch(0.18 0.026 238)",
+          "oklch(0.31 0.028 238)",
+          "oklch(0.415 0.028 238)",
+          "oklch(0.55 0.024 235)",
+          "oklch(0.68 0.02 234)",
+          "oklch(0.775 0.018 232)",
+          "oklch(0.87 0.014 230)",
+          "oklch(0.95 0.008 228)"
+        ]
+      },
+      "input-border": {
+        "role": "neutral",
+        "displayName": "Input Border",
+        "canonical": "oklch(0.84 0.014 230)",
+        "tonalRamp": [
+          "oklch(0.18 0.022 238)",
+          "oklch(0.335 0.026 240)",
+          "oklch(0.47 0.022 236)",
+          "oklch(0.6 0.018 234)",
+          "oklch(0.72 0.016 232)",
+          "oklch(0.84 0.014 230)",
+          "oklch(0.91 0.01 228)",
+          "oklch(0.96 0.006 226)"
+        ]
+      },
+      "focus-ring": {
+        "role": "primary",
+        "displayName": "Focus Ring",
+        "canonical": "oklch(0.455 0.115 236)",
+        "tonalRamp": [
+          "oklch(0.17 0.06 236)",
+          "oklch(0.28 0.088 236)",
+          "oklch(0.39 0.108 236)",
+          "oklch(0.455 0.115 236)",
+          "oklch(0.58 0.118 228)",
+          "oklch(0.69 0.115 220)",
+          "oklch(0.84 0.06 220)",
+          "oklch(0.95 0.02 220)"
+        ]
+      },
+      "sounding-emerald-fg": {
+        "role": "status",
+        "displayName": "Sounding Emerald",
+        "canonical": "oklch(0.355 0.095 160)",
+        "tonalRamp": [
+          "oklch(0.18 0.048 162)",
+          "oklch(0.245 0.042 162)",
+          "oklch(0.355 0.095 160)",
+          "oklch(0.465 0.125 160)",
+          "oklch(0.58 0.13 160)",
+          "oklch(0.68 0.135 160)",
+          "oklch(0.815 0.068 160)",
+          "oklch(0.958 0.026 160)"
+        ]
+      },
+      "sounding-emerald-bg": {
+        "role": "status",
+        "displayName": "Sounding Emerald Tint",
+        "canonical": "oklch(0.958 0.026 160)",
+        "tonalRamp": [
+          "oklch(0.18 0.04 162)",
+          "oklch(0.28 0.045 162)",
+          "oklch(0.4 0.06 160)",
+          "oklch(0.54 0.055 160)",
+          "oklch(0.68 0.045 160)",
+          "oklch(0.815 0.036 160)",
+          "oklch(0.9 0.03 160)",
+          "oklch(0.958 0.026 160)"
+        ]
+      },
+      "sounding-emerald-border": {
+        "role": "status",
+        "displayName": "Sounding Emerald Border",
+        "canonical": "oklch(0.815 0.068 160)",
+        "tonalRamp": [
+          "oklch(0.2 0.05 162)",
+          "oklch(0.32 0.065 162)",
+          "oklch(0.395 0.075 162)",
+          "oklch(0.52 0.078 160)",
+          "oklch(0.66 0.075 160)",
+          "oklch(0.815 0.068 160)",
+          "oklch(0.9 0.042 160)",
+          "oklch(0.958 0.024 160)"
+        ]
+      },
+      "caution-amber-fg": {
+        "role": "status",
+        "displayName": "Caution Amber",
+        "canonical": "oklch(0.39 0.105 70)",
+        "tonalRamp": [
+          "oklch(0.18 0.048 76)",
+          "oklch(0.258 0.044 82)",
+          "oklch(0.39 0.105 70)",
+          "oklch(0.575 0.138 74)",
+          "oklch(0.68 0.136 78)",
+          "oklch(0.745 0.135 80)",
+          "oklch(0.825 0.09 84)",
+          "oklch(0.962 0.036 88)"
+        ]
+      },
+      "caution-amber-bg": {
+        "role": "status",
+        "displayName": "Caution Amber Tint",
+        "canonical": "oklch(0.962 0.036 88)",
+        "tonalRamp": [
+          "oklch(0.18 0.04 82)",
+          "oklch(0.28 0.044 82)",
+          "oklch(0.42 0.056 84)",
+          "oklch(0.56 0.052 84)",
+          "oklch(0.7 0.048 86)",
+          "oklch(0.825 0.044 86)",
+          "oklch(0.91 0.04 88)",
+          "oklch(0.962 0.036 88)"
+        ]
+      },
+      "caution-amber-border": {
+        "role": "status",
+        "displayName": "Caution Amber Border",
+        "canonical": "oklch(0.825 0.09 84)",
+        "tonalRamp": [
+          "oklch(0.2 0.05 80)",
+          "oklch(0.32 0.068 80)",
+          "oklch(0.425 0.082 80)",
+          "oklch(0.56 0.09 82)",
+          "oklch(0.7 0.09 83)",
+          "oklch(0.825 0.09 84)",
+          "oklch(0.9 0.056 86)",
+          "oklch(0.962 0.03 88)"
+        ]
+      },
+      "uncharted-slate-fg": {
+        "role": "status",
+        "displayName": "Uncharted Slate",
+        "canonical": "oklch(0.375 0.024 238)",
+        "tonalRamp": [
+          "oklch(0.17 0.018 238)",
+          "oklch(0.248 0.016 238)",
+          "oklch(0.375 0.024 238)",
+          "oklch(0.5 0.024 238)",
+          "oklch(0.65 0.02 236)",
+          "oklch(0.76 0.016 236)",
+          "oklch(0.818 0.014 236)",
+          "oklch(0.946 0.008 236)"
+        ]
+      },
+      "uncharted-slate-bg": {
+        "role": "status",
+        "displayName": "Uncharted Slate Tint",
+        "canonical": "oklch(0.946 0.008 236)",
+        "tonalRamp": [
+          "oklch(0.17 0.014 238)",
+          "oklch(0.28 0.016 238)",
+          "oklch(0.4 0.014 238)",
+          "oklch(0.54 0.012 236)",
+          "oklch(0.68 0.01 236)",
+          "oklch(0.8 0.009 236)",
+          "oklch(0.89 0.008 236)",
+          "oklch(0.946 0.008 236)"
+        ]
+      },
+      "uncharted-slate-border": {
+        "role": "status",
+        "displayName": "Uncharted Slate Border",
+        "canonical": "oklch(0.818 0.014 236)",
+        "tonalRamp": [
+          "oklch(0.18 0.018 238)",
+          "oklch(0.3 0.02 238)",
+          "oklch(0.388 0.022 238)",
+          "oklch(0.52 0.02 236)",
+          "oklch(0.67 0.018 236)",
+          "oklch(0.818 0.014 236)",
+          "oklch(0.9 0.01 236)",
+          "oklch(0.955 0.006 236)"
+        ]
+      },
+      "notice-ochre-fg": {
+        "role": "status",
+        "displayName": "Notice Ochre",
+        "canonical": "oklch(0.395 0.125 44)",
+        "tonalRamp": [
+          "oklch(0.18 0.052 46)",
+          "oklch(0.258 0.048 48)",
+          "oklch(0.395 0.125 44)",
+          "oklch(0.56 0.155 46)",
+          "oklch(0.66 0.15 48)",
+          "oklch(0.72 0.145 50)",
+          "oklch(0.812 0.092 52)",
+          "oklch(0.958 0.034 55)"
+        ]
+      },
+      "notice-ochre-bg": {
+        "role": "status",
+        "displayName": "Notice Ochre Tint",
+        "canonical": "oklch(0.958 0.034 55)",
+        "tonalRamp": [
+          "oklch(0.18 0.042 48)",
+          "oklch(0.28 0.048 48)",
+          "oklch(0.42 0.062 50)",
+          "oklch(0.56 0.058 52)",
+          "oklch(0.7 0.052 52)",
+          "oklch(0.812 0.045 54)",
+          "oklch(0.9 0.038 54)",
+          "oklch(0.958 0.034 55)"
+        ]
+      },
+      "notice-ochre-border": {
+        "role": "status",
+        "displayName": "Notice Ochre Border",
+        "canonical": "oklch(0.812 0.092 52)",
+        "tonalRamp": [
+          "oklch(0.2 0.056 48)",
+          "oklch(0.32 0.075 48)",
+          "oklch(0.435 0.092 48)",
+          "oklch(0.57 0.102 50)",
+          "oklch(0.69 0.1 50)",
+          "oklch(0.812 0.092 52)",
+          "oklch(0.89 0.06 54)",
+          "oklch(0.958 0.03 55)"
+        ]
+      },
+      "contradiction-crimson-fg": {
+        "role": "status",
+        "displayName": "Contradiction Crimson",
+        "canonical": "oklch(0.415 0.155 24)",
+        "tonalRamp": [
+          "oklch(0.17 0.058 24)",
+          "oklch(0.25 0.052 24)",
+          "oklch(0.415 0.155 24)",
+          "oklch(0.52 0.185 24)",
+          "oklch(0.64 0.185 24)",
+          "oklch(0.685 0.175 24)",
+          "oklch(0.815 0.082 24)",
+          "oklch(0.955 0.028 24)"
+        ]
+      },
+      "contradiction-crimson-bg": {
+        "role": "status",
+        "displayName": "Contradiction Crimson Tint",
+        "canonical": "oklch(0.955 0.028 24)",
+        "tonalRamp": [
+          "oklch(0.17 0.04 24)",
+          "oklch(0.27 0.048 24)",
+          "oklch(0.41 0.055 24)",
+          "oklch(0.55 0.048 24)",
+          "oklch(0.69 0.042 24)",
+          "oklch(0.81 0.036 24)",
+          "oklch(0.9 0.032 24)",
+          "oklch(0.955 0.028 24)"
+        ]
+      },
+      "contradiction-crimson-border": {
+        "role": "status",
+        "displayName": "Contradiction Crimson Border",
+        "canonical": "oklch(0.815 0.082 24)",
+        "tonalRamp": [
+          "oklch(0.19 0.055 24)",
+          "oklch(0.32 0.08 24)",
+          "oklch(0.435 0.105 24)",
+          "oklch(0.57 0.102 24)",
+          "oklch(0.69 0.095 24)",
+          "oklch(0.815 0.082 24)",
+          "oklch(0.89 0.052 24)",
+          "oklch(0.955 0.026 24)"
+        ]
+      },
+      "crosscheck-steel-fg": {
+        "role": "status",
+        "displayName": "Cross-Check Steel",
+        "canonical": "oklch(0.34 0.105 232)",
+        "tonalRamp": [
+          "oklch(0.17 0.046 232)",
+          "oklch(0.248 0.046 232)",
+          "oklch(0.34 0.105 232)",
+          "oklch(0.47 0.128 232)",
+          "oklch(0.59 0.125 228)",
+          "oklch(0.695 0.12 226)",
+          "oklch(0.798 0.072 228)",
+          "oklch(0.948 0.028 228)"
+        ]
+      },
+      "crosscheck-steel-bg": {
+        "role": "status",
+        "displayName": "Cross-Check Steel Tint",
+        "canonical": "oklch(0.948 0.028 228)",
+        "tonalRamp": [
+          "oklch(0.17 0.038 232)",
+          "oklch(0.27 0.044 232)",
+          "oklch(0.4 0.052 230)",
+          "oklch(0.54 0.048 230)",
+          "oklch(0.68 0.042 228)",
+          "oklch(0.798 0.036 228)",
+          "oklch(0.89 0.032 228)",
+          "oklch(0.948 0.028 228)"
+        ]
+      },
+      "crosscheck-steel-border": {
+        "role": "status",
+        "displayName": "Cross-Check Steel Border",
+        "canonical": "oklch(0.798 0.072 228)",
+        "tonalRamp": [
+          "oklch(0.19 0.052 232)",
+          "oklch(0.31 0.07 230)",
+          "oklch(0.405 0.085 230)",
+          "oklch(0.54 0.086 228)",
+          "oklch(0.67 0.08 228)",
+          "oklch(0.798 0.072 228)",
+          "oklch(0.89 0.045 228)",
+          "oklch(0.948 0.024 228)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero headline on /."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen-level h1 headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Major section h2 and card headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose, markdown answers, and inspector text (65-75ch measure)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels, table heads, badges, and microcopy."
+      },
+      "mono": {
+        "displayName": "Mono / Tabular Data",
+        "purpose": "Strictly codes (BRPD-14, ERR_409), masked keys, timings, tokens, and costs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "elevation-popover",
+        "value": "0 12px 28px -8px oklch(0.2 0.03 242 / 0.14), 0 2px 8px -2px oklch(0.2 0.03 242 / 0.06)",
+        "purpose": "Floating popovers, select menus, tooltips, and toasts (light mode)."
+      },
+      {
+        "name": "elevation-overlay",
+        "value": "0 18px 44px -12px oklch(0.2 0.03 242 / 0.18), 0 4px 12px -4px oklch(0.2 0.03 242 / 0.08)",
+        "purpose": "Modal dialogs, alert dialogs, and side sheets (light mode)."
+      },
+      {
+        "name": "elevation-popover-dark",
+        "value": "0 12px 28px -8px oklch(0.05 0.02 244 / 0.55), 0 0 0 1px oklch(0.32 0.024 240 / 0.65)",
+        "purpose": "Floating popovers and menus in dark slate-bridge polarity."
+      },
+      {
+        "name": "elevation-overlay-dark",
+        "value": "0 20px 48px -12px oklch(0.05 0.02 244 / 0.65), 0 0 0 1px oklch(0.32 0.024 240 / 0.7)",
+        "purpose": "Dialogs and sheets in dark slate-bridge polarity."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Primary exponential deceleration curve for controls and panel transitions."
+      },
+      {
+        "name": "duration-control",
+        "value": "150ms",
+        "purpose": "Button, input, switch, badge, and table row hover/focus feedback."
+      },
+      {
+        "name": "duration-rail",
+        "value": "200ms",
+        "purpose": "Sidebar rail width collapse/expand transition."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Global prefers-reduced-motion clamp disabling non-essential motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary commitment action (Save Key, Run Evaluation, Save Routing).",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Save Routing</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--primary, oklch(0.365 0.088 242)); color: var(--primary-foreground, oklch(0.985 0.004 220)); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { filter: brightness(0.92); } .ds-btn-primary:active { transform: scale(0.99); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring, oklch(0.455 0.115 236)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary framed action matching hairline elevation discipline.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">Test Connection</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 8px 14px; border: 1px solid var(--border, oklch(0.885 0.012 230)); border-radius: 8px; background: var(--card, oklch(1 0 0)); color: var(--foreground, oklch(0.205 0.028 242)); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-outline:hover { background: var(--surface-subtle, oklch(0.962 0.007 228)); border-color: var(--border-strong, oklch(0.775 0.018 232)); } .ds-btn-outline:active { transform: scale(0.99); } .ds-btn-outline:focus-visible { outline: 2px solid var(--ring, oklch(0.455 0.115 236)); outline-offset: 2px; }"
+    },
+    {
+      "name": "High Confidence Badge",
+      "kind": "chip",
+      "refersTo": "badge-high",
+      "description": "Sounding Emerald signal pill for verified high-confidence evidence or healthy probes.",
+      "html": "<span class=\"ds-badge-high\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg>High Confidence</span>",
+      "css": ".ds-badge-high { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; border: 1px solid var(--status-high-border, oklch(0.815 0.068 160)); background: var(--status-high-bg, oklch(0.958 0.026 160)); color: var(--status-high-fg, oklch(0.355 0.095 160)); padding: 2px 10px; font-size: 12px; font-weight: 500; line-height: 1.35; }"
+    },
+    {
+      "name": "Inline Citation Pill",
+      "kind": "chip",
+      "refersTo": "citation-pill",
+      "description": "Clickable coordinate pill opening the Source Inspector to the exact cited page.",
+      "html": "<button type=\"button\" class=\"ds-citation-pill\">[BRPD_Circular_14_2025.pdf, p.1]</button>",
+      "css": ".ds-citation-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; border: 1px solid var(--status-crosscheck-border, oklch(0.798 0.072 228)); background: var(--status-crosscheck-bg, oklch(0.948 0.028 228)); color: var(--status-crosscheck-fg, oklch(0.34 0.105 232)); padding: 2px 8px; font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-citation-pill:hover { background: var(--primary, oklch(0.365 0.088 242)); border-color: var(--primary, oklch(0.365 0.088 242)); color: var(--primary-foreground, oklch(0.985 0.004 220)); } .ds-citation-pill:active { opacity: 0.92; } .ds-citation-pill:focus-visible { outline: 2px solid var(--ring, oklch(0.455 0.115 236)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Standard form field and write-only secret input shell.",
+      "html": "<label class=\"ds-input-wrap\"><span>API Key (write-only)</span><input type=\"password\" class=\"ds-input\" placeholder=\"Paste provider API key…\" autocomplete=\"new-password\" spellcheck=\"false\" /></label>",
+      "css": ".ds-input-wrap { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 500; color: var(--foreground, oklch(0.205 0.028 242)); } .ds-input { height: 36px; padding: 4px 12px; border: 1px solid var(--input, oklch(0.84 0.014 230)); border-radius: 8px; background: var(--card, oklch(1 0 0)); color: var(--foreground, oklch(0.205 0.028 242)); font-size: 13px; transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-input:hover { border-color: var(--border-strong, oklch(0.775 0.018 232)); } .ds-input:focus-visible { outline: none; border-color: var(--ring, oklch(0.455 0.115 236)); box-shadow: 0 0 0 3px oklch(0.455 0.115 236 / 0.25); }"
+    },
+    {
+      "name": "Toggle Switch",
+      "kind": "custom",
+      "refersTo": "switch-default",
+      "description": "Accessible Radix toggle for active providers, privacy deny, and fallback rows.",
+      "html": "<button type=\"button\" role=\"switch\" aria-checked=\"true\" aria-label=\"Enable provider\" class=\"ds-switch\"><span class=\"ds-switch-thumb\"></span></button>",
+      "css": ".ds-switch { display: inline-flex; align-items: center; width: 36px; height: 20px; padding: 0; border-radius: 9999px; border: 1px solid var(--primary, oklch(0.365 0.088 242)); background: var(--primary, oklch(0.365 0.088 242)); cursor: pointer; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-switch-thumb { display: block; width: 16px; height: 16px; border-radius: 9999px; background: var(--card, oklch(1 0 0)); transform: translateX(17px); transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-switch:hover { filter: brightness(0.95); } .ds-switch:active .ds-switch-thumb { transform: translateX(15px); } .ds-switch:focus-visible { outline: 2px solid var(--ring, oklch(0.455 0.115 236)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Workbench Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Flat hairline-bordered surface container (zero drop shadow, never nested).",
+      "html": "<article class=\"ds-card\"><h3 class=\"ds-card-title\">OpenRouter</h3><p class=\"ds-card-desc\">Encrypted BYOK key stored server-side. Never placed in browser storage.</p></article>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 8px; padding: 20px; border: 1px solid var(--border, oklch(0.885 0.012 230)); border-radius: 12px; background: var(--card, oklch(1 0 0)); color: var(--card-foreground, oklch(0.205 0.028 242)); } .ds-card-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; } .ds-card-desc { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted-foreground, oklch(0.47 0.024 236)); }"
+    },
+    {
+      "name": "Active Rail Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Active route indicator inside the deep maritime-slate sidebar rail.",
+      "html": "<a href=\"#\" aria-current=\"page\" class=\"ds-nav-item\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/></svg><span>Chat Workbench</span></a>",
+      "css": ".ds-nav-item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; background: var(--surface-rail-accent, oklch(0.315 0.044 240)); color: var(--surface-rail-foreground, oklch(0.945 0.01 225)); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-nav-item:hover { filter: brightness(1.08); } .ds-nav-item:active { opacity: 0.9; } .ds-nav-item:focus-visible { outline: 2px solid var(--ring, oklch(0.455 0.115 236)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Decision Trace Step",
+      "kind": "custom",
+      "refersTo": "trace-step",
+      "description": "Single-rail proportional trace entry pairing step label with tabular timing.",
+      "html": "<div class=\"ds-trace-step\"><div class=\"ds-trace-top\"><span>Hybrid search BRPD-14</span><span class=\"ds-trace-ms\">210 ms</span></div><div class=\"ds-trace-bar\"><span class=\"ds-trace-fill\"></span></div></div>",
+      "css": ".ds-trace-step { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border, oklch(0.885 0.012 230)); border-radius: 8px; background: var(--surface-subtle, oklch(0.962 0.007 228)); } .ds-trace-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 500; color: var(--foreground, oklch(0.205 0.028 242)); } .ds-trace-ms { font-family: \"JetBrains Mono\", ui-monospace, monospace; font-variant-numeric: tabular-nums lining-nums; color: var(--muted-foreground, oklch(0.47 0.024 236)); } .ds-trace-bar { height: 4px; width: 100%; border-radius: 9999px; background: var(--border, oklch(0.885 0.012 230)); overflow: hidden; } .ds-trace-fill { display: block; height: 100%; width: 62%; border-radius: 9999px; background: var(--status-crosscheck-solid, oklch(0.47 0.128 232)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Notice-to-Mariners Folio",
+    "overview": "Provena approaches document intelligence with the calm authority of an Admiralty Notice-to-Mariners Folio. Every factual claim carries verifiable page coordinates, dated correction notices, and explicit reliability badges—never hiding uncertainty behind fluent prose or theatrical chat chrome. Because practitioners compare white scanned banking circulars, contracts, and bilingual notices side by side against extracted claims in bright daylight offices, the default polarity is cool chart-paper light anchored by a committed deep maritime-slate navigation rail. A calibrated low-glare dark slate-bridge polarity mirrors the same hue discipline for extended engineering review. The system firmly rejects generic dark-neon AI wrappers, washed-out single-accent grey SaaS templates, decorative glassmorphism, one-sided colored stripes on rounded boxes, eyebrow kickers above headings, nested cards, and emoji standing in for crisp monochrome icons.",
+    "keyCharacteristics": [
+      "Cool chart-paper ground (oklch(0.988 0.004 220)) anchored by a deep maritime-slate navigation rail (oklch(0.235 0.036 242)).",
+      "Mineral and signal verification tones reserved strictly for confidence, conflict, cross-checking, OCR warnings, and abstention states.",
+      "Seamless bilingual English and Bengali typography (Geist paired with Noto Sans Bengali), reserving JetBrains Mono strictly for codes, identifiers, JSON, and tabular measurements.",
+      "Flat, single-declaration hairline elevation on workspace panes and cards; soft offset ambient shadows appear exclusively on transient overlays.",
+      "Dense, zero-waste analytical tables, inline coordinate citation pills, and duration-proportional single-rail Decision Trace timelines."
+    ],
+    "rules": [
+      {
+        "name": "The Earned Signal Rule",
+        "body": "Saturated status colors (Sounding Emerald, Caution Amber, Notice Ochre, Contradiction Crimson, Cross-Check Steel) appear exclusively on verified data states—never as background decoration, section ornament, or marketing accents.",
+        "section": "colors"
+      },
+      {
+        "name": "The Full-Perimeter Warning Rule",
+        "body": "Warnings, conflict notices, low-OCR callouts, and re-index banners always declare a full 4-sided hairline border paired with a tonal tint and leading icon—never a thick one-sided stripe (border-l-4 or border-l-2).",
+        "section": "colors"
+      },
+      {
+        "name": "The Earned Monospace Rule",
+        "body": "Use JetBrains Mono strictly for code tokens, identifiers, model slugs, JSON payloads, masked key previews, and aligned numeric readouts—never as a decorative technical costume on narrative headings or button labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Single-Declaration Elevation Rule",
+        "body": "Every surface declares elevation once: either a 1px hairline border (stationary panes, cards, tables) or a soft offset shadow (transient overlays)—never both.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use oklch() semantic CSS tokens from globals.css so light and dark polarities switch automatically with WCAG 2.1 AA contrast (>= 4.5:1).",
+      "Do keep stationary surfaces flat with a single 1px hairline border (border-border), reserving --elevation-popover and --elevation-overlay strictly for floating overlays.",
+      "Do pair every icon-only button with an explicit aria-label, keep visible button text inside any custom aria-label (WCAG 2.5.3), and add tabIndex={0} + role=\"region\" on scrollable preview canvases.",
+      "Do apply tabular-nums and right-alignment to numeric table columns, latencies, token counts, costs, percentages, TPM caps, and cooldown timers.",
+      "Do populate models, embedding profiles, document counts, and privacy notices strictly from live API responses/catalogs, and restrict browser localStorage production access exclusively to src/lib/state/auth-store.ts (plus next-themes's \"theme\" key)—never storing BYOK keys.",
+      "Do keep zod v4 in jitless: true mode (src/lib/schemas/zod-config.ts) so strict nonce-locked CSP emits zero script-src: eval violations."
+    ],
+    "donts": [
+      "Don't place an eyebrow or kicker label above a heading.",
+      "Don't add thick one-sided colored stripes (border-l-2 through border-l-8 or inset bars) onto rounded cards, banners, warnings, or callouts.",
+      "Don't nest bordered Card containers inside another Card.",
+      "Don't use JetBrains Mono as a decorative costume on prose headings or standard UI controls, and don't use emoji or raw Unicode glyphs in place of lucide-react icons.",
+      "Don't combine a 1px border with a wide soft shadow on the same element in light mode.",
+      "Don't use EventSource, forwardRef, as any, swr, or hardcoded model IDs/doc counts anywhere in frontend/src/."
+    ]
+  }
+}
