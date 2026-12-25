@@ -75,7 +75,7 @@ services:
 
   # Optional Redis profile (disabled by default; enable with: docker compose --profile redis up)
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     profiles: ["redis"]
     restart: unless-stopped
     command:
