@@ -1,0 +1,493 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.14.0"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.backend }}
+      frontend: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.frontend }}
+      contracts: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.contracts }}
+      docker: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.docker }}
+      workflows: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.workflows }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Classify changed paths
+        if: github.event_name != 'workflow_dispatch'
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '!backend/**/*.md'
+              - 'render.yaml'
+            frontend:
+              - 'frontend/**'
+              - '!frontend/**/*.md'
+            contracts:
+              - 'contracts/**'
+            docker:
+              - 'docker-compose*.yml'
+              - 'backend/Dockerfile'
+              - 'backend/.dockerignore'
+              - 'frontend/Dockerfile'
+              - 'frontend/.dockerignore'
+              - '.env.docker.example'
+            workflows:
+              - '.github/workflows/ci.yml'
+
+  backend-quality:
+    name: Backend Quality & Unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      needs.changes.outputs.contracts == 'true' ||
+      needs.changes.outputs.workflows == 'true'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies (locked)
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run --frozen ruff check src tests seed alembic scripts
+
+      - name: Ruff format check
+        run: uv run --frozen ruff format --check src tests seed alembic scripts
+
+      - name: Mypy strict type check
+        run: uv run --frozen mypy src/provena
+
+      - name: Offline catalog verification
+        run: uv run --frozen python scripts/verify_catalog.py
+
+      - name: OpenAPI snapshot drift check
+        run: uv run --frozen python scripts/export_openapi.py --check
+
+      - name: Run unit & keyless OpenAPI contract tests
+        run: uv run --frozen pytest tests/unit tests/contract/test_openapi_snapshot.py -v
+
+  backend-integration:
+    name: Backend Integration & Migrations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      needs.changes.outputs.contracts == 'true' ||
+      needs.changes.outputs.workflows == 'true'
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: provena
+          POSTGRES_PASSWORD: ci-ephemeral-local-only-pw
+          POSTGRES_DB: provena
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U provena -d provena"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install native WeasyPrint & Bengali font libraries
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fontconfig \
+            fonts-dejavu-core \
+            fonts-noto-core \
+            libcairo2 \
+            libgdk-pixbuf-2.0-0 \
+            libglib2.0-0 \
+            libharfbuzz0b \
+            libpango-1.0-0 \
+            libpangocairo-1.0-0 \
+            libpangoft2-1.0-0 \
+            shared-mime-info
+          sudo fc-cache -f
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies (locked)
+        run: uv sync --frozen
+
+      - name: Export ephemeral CI environment
+        run: |
+          uv run --frozen python - <<'PY'
+          import base64, json, os, secrets
+          kek = json.dumps({"v1": base64.b64encode(secrets.token_bytes(32)).decode("ascii")})
+          signing = secrets.token_urlsafe(32)
+          fingerprint = secrets.token_urlsafe(32)
+          wakeup = secrets.token_urlsafe(32)
+          for val in (kek, signing, fingerprint, wakeup):
+              print(f"::add-mask::{val}")
+          env_vars = {
+              "APP_ENV": "test",
+              "PUBLIC_FRONTEND_ORIGIN": "http://localhost:3000",
+              "PUBLIC_BACKEND_ORIGIN": "http://localhost:8000",
+              "INTERNAL_WAKEUP_TOKEN": wakeup,
+              "DATABASE_URL": "postgresql+asyncpg://provena:ci-ephemeral-local-only-pw@127.0.0.1:5432/provena",
+              "DATABASE_URL_DIRECT": "postgresql+asyncpg://provena:ci-ephemeral-local-only-pw@127.0.0.1:5432/provena",
+              "DB_POOL_MODE": "direct",
+              "DB_SSL_MODE": "disable",
+              "STORAGE_BACKEND": "local",
+              "LOCAL_STORAGE_PATH": os.path.join(os.environ["RUNNER_TEMP"], "provena-ci-storage"),
+              "ASSET_URL_SIGNING_KEY": signing,
+              "UPLOAD_STRATEGY": "direct_backend",
+              "AUTH_TRANSPORT": "cookie",
+              "COOKIE_SECURE": "false",
+              "BYOK_KEK_KEYS": kek,
+              "BYOK_ACTIVE_KEK_VERSION": "v1",
+              "BYOK_FINGERPRINT_KEY": fingerprint,
+              "ALLOW_PRIVATE_CUSTOM_ENDPOINTS": "false",
+              "ALLOW_HTTP_CUSTOM_ENDPOINTS": "false",
+              "JOB_RUNNER_MODE": "inprocess_db",
+              "WEB_CONCURRENCY": "1",
+              "TURNSTILE_MODE": "off",
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+              for k, v in env_vars.items():
+                  fh.write(f"{k}={v}\n")
+          PY
+
+      - name: Verify Alembic migrations (upgrade, check, downgrade, re-upgrade)
+        run: |
+          uv run --frozen alembic upgrade head
+          uv run --frozen alembic check
+          uv run --frozen alembic downgrade base
+          uv run --frozen alembic upgrade head
+
+      - name: Verify idempotent Demo seed (two consecutive runs)
+        run: |
+          uv run --frozen python seed/seed_demo.py
+          uv run --frozen python seed/seed_demo.py
+
+      - name: Run contract & integration test suites
+        run: uv run --frozen pytest tests/contract tests/integration -v
+
+  frontend-quality:
+    name: Frontend Quality, Unit & Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: changes
+    if: >-
+      needs.changes.outputs.frontend == 'true' ||
+      needs.changes.outputs.contracts == 'true' ||
+      needs.changes.outputs.workflows == 'true'
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install frontend dependencies (locked)
+        run: npm ci
+
+      - name: Verify pdf.worker.min.mjs parity
+        run: npm run check:pdf-worker
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier format check
+        run: npm run format:check
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: OpenAPI TypeScript client drift check
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/lib/api/generated/schema.d.ts
+
+      - name: Run Vitest unit tests
+        run: npm test
+
+      - name: Build Next.js standalone bundle
+        env:
+          NEXT_PUBLIC_API_BASE_URL: "http://localhost:8000"
+          NEXT_PUBLIC_AUTH_TRANSPORT: "cookie"
+          NEXT_PUBLIC_UPLOAD_STRATEGY: "direct_backend"
+          NEXT_PUBLIC_S3_ORIGIN: ""
+          NEXT_PUBLIC_TURNSTILE_MODE: "off"
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ""
+        run: npm run build
+
+      - name: Upload standalone bundle for E2E
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-standalone-${{ github.run_id }}
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            frontend/.next/standalone
+            frontend/.next/static
+            frontend/public
+
+  frontend-e2e:
+    name: Frontend E2E & Accessibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [changes, frontend-quality]
+    if: >-
+      needs.frontend-quality.result == 'success' &&
+      (needs.changes.outputs.frontend == 'true' ||
+       needs.changes.outputs.contracts == 'true' ||
+       needs.changes.outputs.workflows == 'true')
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install frontend dependencies (locked)
+        run: npm ci
+
+      - name: Download standalone build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-standalone-${{ github.run_id }}
+          path: frontend
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Run Playwright mock-contract & WCAG 2.1 AA suites
+        env:
+          CI: "true"
+          NEXT_PUBLIC_API_BASE_URL: ""
+          NEXT_PUBLIC_AUTH_TRANSPORT: "cookie"
+          NEXT_PUBLIC_UPLOAD_STRATEGY: "direct_backend"
+          NEXT_PUBLIC_TURNSTILE_MODE: "off"
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+
+  docker-smoke:
+    name: Docker & Compose Smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      needs.changes.outputs.frontend == 'true' ||
+      needs.changes.outputs.contracts == 'true' ||
+      needs.changes.outputs.docker == 'true' ||
+      needs.changes.outputs.workflows == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose --env-file .env.docker.example config -q
+          docker compose --env-file .env.docker.example -f docker-compose.yml -f docker-compose.memtest.yml config -q
+          docker compose --project-directory . --env-file .env.docker.example -f docker-compose.yml -f backend/tests/e2e_upstream/docker-compose.e2e.yml config -q
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build backend Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          load: true
+          push: false
+          tags: provena-api:ci-smoke
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build frontend Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          load: true
+          push: false
+          tags: provena-web:ci-smoke
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+            NEXT_PUBLIC_AUTH_TRANSPORT=cookie
+            NEXT_PUBLIC_UPLOAD_STRATEGY=direct_backend
+            NEXT_PUBLIC_S3_ORIGIN=
+            NEXT_PUBLIC_TURNSTILE_MODE=off
+            NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Verify non-root runtime & backend /api/v1/health probe
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm --entrypoint id provena-api:ci-smoke -u)" = "10001"
+          test "$(docker run --rm --entrypoint id provena-web:ci-smoke -u)" = "10001"
+          KEK_JSON="$(python3 -c 'import base64, json, secrets; print(json.dumps({"v1": base64.b64encode(secrets.token_bytes(32)).decode()}))')"
+          SIGN_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          FP_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::${KEK_JSON}"
+          echo "::add-mask::${SIGN_KEY}"
+          echo "::add-mask::${FP_KEY}"
+          CID="$(docker run -d --rm -p 127.0.0.1:8000:8000 \
+            -e APP_ENV=production \
+            -e PUBLIC_FRONTEND_ORIGIN=https://example.vercel.app \
+            -e PUBLIC_BACKEND_ORIGIN=https://example.onrender.com \
+            -e DATABASE_URL=postgresql+asyncpg://smoke@127.0.0.1:5432/smoke \
+            -e DATABASE_URL_DIRECT=postgresql+asyncpg://smoke@127.0.0.1:5432/smoke \
+            -e DB_POOL_MODE=direct \
+            -e DB_SSL_MODE=require \
+            -e STORAGE_BACKEND=local \
+            -e LOCAL_STORAGE_PATH=/data/storage \
+            -e ASSET_URL_SIGNING_KEY="${SIGN_KEY}" \
+            -e UPLOAD_STRATEGY=direct_backend \
+            -e AUTH_TRANSPORT=bearer \
+            -e COOKIE_SECURE=true \
+            -e BYOK_KEK_KEYS="${KEK_JSON}" \
+            -e BYOK_ACTIVE_KEK_VERSION=v1 \
+            -e BYOK_FINGERPRINT_KEY="${FP_KEY}" \
+            -e JOB_RUNNER_MODE=worker_db \
+            -e WEB_CONCURRENCY=1 \
+            -e TURNSTILE_MODE=off \
+            provena-api:ci-smoke)"
+          trap 'docker stop "${CID}" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/api/v1/health; then
+              echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs "${CID}"
+          exit 1
+
+  ci-gate:
+    name: ci-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - changes
+      - backend-quality
+      - backend-integration
+      - frontend-quality
+      - frontend-e2e
+      - docker-smoke
+    steps:
+      - name: Aggregate required job statuses
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = json.loads(os.environ["NEEDS_RESULTS"])
+          failed = {name: data["result"] for name, data in results.items() if data["result"] not in {"success", "skipped"}}
+          for name, data in results.items():
+              print(f"{name}: {data['result']}")
+          if failed:
+              print(f"ERROR: CI gate failed due to: {failed}", file=sys.stderr)
+              sys.exit(1)
+          print("OK: All required CI jobs passed or were skipped by path filter.")
+          PY
+        env:
+          NEEDS_RESULTS: ${{ toJSON(needs) }}

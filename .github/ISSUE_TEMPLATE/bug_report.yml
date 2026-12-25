@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a reproducible bug in Provena (do NOT paste API keys, tokens, or DSNs).
+title: "fix: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Redaction reminder:** Never include real API keys, BYOK credentials, session tokens, `.env` files, or database DSNs with passwords.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Backend API
+        - Document Ingestion & OCR
+        - Hybrid RAG / Agentic Chat
+        - Evaluation Harness
+        - Provider Routing / BYOK
+        - Frontend UI
+        - Contracts / OpenAPI
+        - Docker / Render / Vercel Deployment
+        - CI/CD / Tooling
+        - Documentation
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Local Docker Compose
+        - Local host dev (uv + npm)
+        - Cloud (Render + Neon + Vercel)
+        - GitHub Actions CI
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs / Error Details
+      description: Paste only redacted error codes, `request_id`, or stack traces.
+      render: text

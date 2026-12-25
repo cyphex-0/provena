@@ -1,0 +1,31 @@
+# Verified historical false positives from Gitleaks v8.30.1 (all rule: generic-api-key).
+# Using exact commit-scoped fingerprints keeps future commits in tests/ and seed/ fully scanned.
+ae22641be243e8ecc637dc4520270b422c34dca2:backend/tests/integration/test_p32_security_audit.py:generic-api-key:93
+ae22641be243e8ecc637dc4520270b422c34dca2:backend/tests/integration/test_retention.py:generic-api-key:263
+a6d170b81a580fb45cb7c444ea9e4e03207d86ae:frontend/src/tests/unit/workbench-shell.test.tsx:generic-api-key:267
+498dfdf829e2afc929cb5d6e95ba6b0acdedec8b:backend/tests/unit/test_eval_judge.py:generic-api-key:102
+d262b2ef7280c5763a8ee40afd554361c7fca42a:backend/tests/unit/test_pdf_exporter.py:generic-api-key:110
+f019e14fc240e9a57843c12d7acb4083ffa30470:backend/tests/integration/test_chat_api.py:generic-api-key:1216
+e833c3ffdcf10451cf7210bfa217a1af88f178a9:backend/tests/unit/test_turnstile.py:generic-api-key:14
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/starter_prompts_cache.json:generic-api-key:205
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/starter_prompts_cache.json:generic-api-key:216
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/starter_prompts_cache.json:generic-api-key:227
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:18
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:55
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:95
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:96
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:101
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:107
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:114
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:148
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:161
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:200
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:213
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:242
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:1289
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:2335
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:3384
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:4433
+e740eeb6134cdf0a62ce5798d7d208b7b9d1d142:backend/seed/demo_corpus/corpus_manifest.json:generic-api-key:5481
+f76d01a767e5df0e02181bee51c85d7f57a2f466:backend/tests/integration/test_providers_api.py:generic-api-key:300
+5d97348a9a6707f6f39041eba804f0890c886304:backend/tests/integration/test_schema_and_vector_indexes.py:generic-api-key:97

@@ -1,0 +1,22 @@
+# Default repository owner
+* @cyphex-0
+
+# CI/CD, security, governance, and supply-chain configuration
+/.github/ @cyphex-0
+/.gitleaks.toml @cyphex-0
+/.gitleaksignore @cyphex-0
+/.pre-commit-config.yaml @cyphex-0
+/.gitattributes @cyphex-0
+/.gitignore @cyphex-0
+
+# Deployment & container infrastructure
+/render.yaml @cyphex-0
+/docker-compose*.yml @cyphex-0
+/backend/Dockerfile @cyphex-0
+/frontend/Dockerfile @cyphex-0
+
+# API contracts & application code
+/contracts/ @cyphex-0
+/backend/ @cyphex-0
+/frontend/ @cyphex-0
+/docs/ @cyphex-0

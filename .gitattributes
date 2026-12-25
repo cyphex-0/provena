@@ -1,0 +1,60 @@
+# Normalize text files to LF across Windows, macOS, and Linux
+* text=auto eol=lf
+
+# Explicit LF for source, config, docs, scripts, and Dockerfiles
+*.py text eol=lf
+*.pyi text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.cfg text eol=lf
+*.md text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.j2 text eol=lf
+*.mako text eol=lf
+*.svg text eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.txt text eol=lf
+*.example text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.prettierignore text eol=lf
+.python-version text eol=lf
+
+# Explicit CRLF for Windows shell scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets (never normalize line endings)
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.gz binary
+
+# Generated, lock, and vendored files for cleaner GitHub diffs/stats
+backend/uv.lock linguist-generated=true
+frontend/package-lock.json linguist-generated=true
+frontend/public/pdf.worker.min.mjs linguist-generated=true
+frontend/src/lib/api/generated/** linguist-generated=true
+contracts/openapi.snapshot.json linguist-generated=true
+.agents/** linguist-vendored=true

@@ -31,6 +31,7 @@ byok*.json
 
 # Local object storage volumes
 data/
+backend/data/
 *.storage
 
 # Python virtualenvs & caches
@@ -43,6 +44,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.hypothesis/
+backend/.hypothesis/
 .coverage
 coverage.xml
 htmlcov/
@@ -55,7 +58,9 @@ node_modules/
 .next/
 out/
 .vercel/
+.eslintcache
 npm-debug.log*
+*.log
 *.tsbuildinfo
 next-env.d.ts
 

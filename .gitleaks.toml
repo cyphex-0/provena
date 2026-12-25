@@ -1,0 +1,17 @@
+title = "Provena Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore vendored agent skill packs, example env templates, and documented offline dummy tokens"
+paths = [
+  '''^\.agents/skills/''',
+  '''^\.env\..*\.example$''',
+  '''^backend/scripts/export_openapi\.py$''',
+  '''^backend/tests/e2e_upstream/docker-compose\.e2e\.yml$''',
+]
+regexes = [
+  '''CHANGE_ME_[A-Z0-9_]+''',
+  '''e2e-mock-[a-z0-9-]+''',
+]

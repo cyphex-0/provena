@@ -1,0 +1,89 @@
+default_language_version:
+  python: python3.12
+
+exclude: '^(?:\.agents/|frontend/public/pdf\.worker\.min\.mjs$|frontend/src/lib/api/generated/|backend/uv\.lock$|frontend/package-lock\.json$)'
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ["--unsafe"]
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+
+  - repo: local
+    hooks:
+      - id: backend-ruff-check
+        name: backend ruff check
+        entry: uv --directory backend run --frozen ruff check src tests seed alembic scripts
+        language: system
+        types_or: [python, pyi]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: backend-ruff-format
+        name: backend ruff format --check
+        entry: uv --directory backend run --frozen ruff format --check src tests seed alembic scripts
+        language: system
+        types_or: [python, pyi]
+        files: ^backend/
+        pass_filenames: false
+
+      - id: backend-mypy
+        name: backend mypy --strict
+        entry: uv --directory backend run --frozen mypy src/provena
+        language: system
+        types_or: [python, pyi]
+        files: ^backend/src/
+        pass_filenames: false
+        stages: [manual]
+
+      - id: backend-verify-catalog
+        name: backend catalog offline verification
+        entry: uv --directory backend run --frozen python scripts/verify_catalog.py
+        language: system
+        files: ^backend/(config/|src/provena/core/config\.py|scripts/verify_catalog\.py)
+        pass_filenames: false
+
+      - id: backend-openapi-check
+        name: backend OpenAPI snapshot parity
+        entry: uv --directory backend run --frozen python scripts/export_openapi.py --check
+        language: system
+        files: ^(backend/src/provena/|backend/scripts/export_openapi\.py|contracts/openapi\.snapshot\.json)
+        pass_filenames: false
+
+      - id: frontend-check-pdf-worker
+        name: frontend pdf.worker.min.mjs integrity
+        entry: npm --prefix frontend run check:pdf-worker
+        language: system
+        files: ^frontend/(package\.json|package-lock\.json|scripts/sync-pdf-worker\.mjs|public/pdf\.worker\.min\.mjs)
+        pass_filenames: false
+
+      - id: frontend-format-check
+        name: frontend prettier --check
+        entry: npm --prefix frontend run format:check
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+
+      - id: frontend-lint
+        name: frontend eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+
+      - id: frontend-typecheck
+        name: frontend tsc --noEmit
+        entry: npm --prefix frontend run typecheck
+        language: system
+        files: ^frontend/
+        pass_filenames: false
+        stages: [manual]

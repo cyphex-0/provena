@@ -1,173 +1,176 @@
 # Provena
 
-![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.168%2B-009688?logo=fastapi&logoColor=white)
-![PostgreSQL 17 + pgvector](https://img.shields.io/badge/PostgreSQL_17-pgvector_0.8.7-4169E1?logo=postgresql&logoColor=white)
-![Next.js 16](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
-![Status](https://img.shields.io/badge/status-active_development_(backend_P00--P10)-0F766E)
+[![CI](https://github.com/cyphex-0/provena/actions/workflows/ci.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/ci.yml)
+[![Security](https://github.com/cyphex-0/provena/actions/workflows/security.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/security.yml)
+[![E2E Live](https://github.com/cyphex-0/provena/actions/workflows/e2e-live.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/e2e-live.yml)
+[![Release](https://github.com/cyphex-0/provena/actions/workflows/release.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/release.yml)
+[![Maintenance](https://github.com/cyphex-0/provena/actions/workflows/maintenance.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/maintenance.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
 
-Provena is a provider-agnostic document intelligence and multi-document cross-checking platform designed for grounded analysis over digital, scanned, and bilingual English/Bengali PDFs. Its architecture combines evidence-backed citations (`[[cN]]`), Bring-Your-Own-Key (BYOK) multi-provider routing with automatic failover, and an automated A/B evaluation harness measuring retrieval recall, faithfulness, answer correctness, abstention accuracy, latency, and cost.
+![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![FastAPI 0.168+](https://img.shields.io/badge/FastAPI-0.168%2B-009688?logo=fastapi&logoColor=white)
+![PostgreSQL 17 + pgvector 0.8.7](https://img.shields.io/badge/PostgreSQL_17-pgvector_0.8.7-4169E1?logo=postgresql&logoColor=white)
+![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
+![Node 24.x](https://img.shields.io/badge/Node-24.x-339933?logo=nodedotjs&logoColor=white)
 
-The repository is under active phased development. The **backend foundation (`P00`–`P10`)** is implemented, migrated, and verified against PostgreSQL 17 + `pgvector` (`350 passed, 1 skipped`, `mypy --strict` green across `57` source files). Document parsing pipelines, agentic RAG chat endpoints, automated evaluation runners, and the Next.js workspace UI (`P11`–`P34`) are scheduled next.
-
----
-
-## Implementation Status & Roadmap
-
-| Phase Range | Area | Status | Summary |
-| :--- | :--- | :--- | :--- |
-| `P00`–`P03` | Foundation & Frozen Contracts | **Done** | Monorepo layout (`backend/`, `frontend/`), `uv` + `npm` lockfiles, dual-environment Compose (`docker-compose.yml`, `docker-compose.memtest.yml`), frozen REST/SSE contracts (`docs/master-api-contract.md`, `contracts/sse-events.schema.json`). |
-| `P04` | Core Platform & Externalized Catalogs | **Done** | Fail-closed Pydantic settings, redacted `structlog` logging, 24-code error envelope, DNS-pinned `SSRFGuardedTransport`, Unicode/Bengali text validation, JSON-schema-validated `provider_catalog.json` & `pricing_catalog.json`. |
-| `P05` | Async DB Engine & Schema | **Done** | Dual pooled/direct SQLAlchemy 2.x async engine, Neon/PgBouncer DSN sanitizer, `SET LOCAL hnsw.iterative_scan` helper, reversible Alembic migrations (`0001`, `0002`) covering **27 application tables** with `pgvector` `halfvec` partial expression HNSW indexes (`768`, `1024`, `1536`). |
-| `P06` | Storage, Auth & Workspaces | **Done** | `ObjectStorage` abstraction (`LocalObjectStorage` + path-style `S3ObjectStorage`), dual-mode `cookie`/`bearer` auth with exact-origin CSRF, Argon2id behind `Semaphore(1)`, HMAC URL signer, atomic anonymous-to-account migration, DB-free `/api/v1/health`, deep `/api/v1/ready`, Workspace CRUD. |
-| `P07` | BYOK Crypto & Provider Settings API | **Done** | Hardcoded `AES-256-GCM` envelope keyring with injective AAD and KEK rewrap, SSRF-guarded endpoint validation, saved-key exfiltration guard on `/test`, and all 8 `/api/v1/providers/*` endpoints. |
-| `P08` | Multi-Provider `ModelRouter` | **Done** | Config-driven routing across **9 catalog providers** and **6 concrete adapters**, offline-safe `tiktoken` token-budget gating, DB-backed scoped exponential cooldowns, strict same-`space_key` embedding isolation, graceful rerank fallback, pre-first-chunk stream failover. |
-| `P09` | Demo Quota Shield & Static Seed | **Done** | 7-layer `DemoGuard`, fail-closed optional Cloudflare Turnstile, dual-bucket sliding-window rate limiter (`pg_advisory_xact_lock` / optional Redis Lua), `GET /api/v1/demo`, and idempotent zero-AI seed CLI (`4` PDFs, `2` PNG assets, `3` cached starters, `36` golden eval cases, `2` static fixture runs). |
-| `P10` | Upload Validation, Document Library & Sample Cloner | **Done** | Disk-backed streaming uploads (`direct_backend` & `presigned_s3`), magic-byte & Bengali UTF-8 sniffing, lock/semaphore-serialized `pypdfium2` probe, active-only dedup/version conflict, Document Library CRUD/bulk/facets, and zero-quota `POST /workspaces/{id}/load-sample` cloner. |
-| `P11`–`P13` | Ingestion & Durable Job Runner | **Next** | Isolated digital parser, Bengali Bijoy/broken-CMap detection, cross-page table stitching, bilingual Vision OCR, chart crops, section-aware chunking, blue/green re-indexing, `SKIP LOCKED` event-driven job runner, ingestion SSE. |
-| `P14`–`P18` | Retrieval, Agentic Chat, Inspector & Evals | **Planned** | Hybrid `halfvec` + `'simple'` FTS + `pg_trgm` RRF search with diversity cap, multi-hop cross-check & conflict matrix, deterministic `[[cN]]` citation verifier, live chat SSE, WeasyPrint Bengali PDF export, resumable A/B eval harness. |
-| `P19` | Backend Freeze & OpenAPI Snapshot | **Planned** | Full backend suite + deterministic export replacing the placeholder `contracts/openapi.snapshot.json`. |
-| `P20`–`P29` | Next.js Workspace UI | **Planned** | Landing/Demo view, 3-pane Chat Workbench, Dual-Tab Source Inspector & Decision Trace, Document Library queue, Side-by-Side PDF Inspector, Evaluation Dashboard, Provider/BYOK Settings (`frontend/` currently contains the Next.js 16 scaffold only). |
-| `P30`–`P34` | Integration, Hardening & Cloud Dry-Run | **Planned** | Full-stack Docker wiring, Playwright E2E journeys, 512 MB RAM profiling (`docker-compose.memtest.yml`), security/abuse audit, Neon + Render + Vercel env-only deployment dry-run. |
+Provena is a full-stack, provider-agnostic document intelligence and multi-document cross-checking platform for digital, scanned, and bilingual English/Bengali PDFs. It pairs grounded evidence citations (`[[cN]]`), Bring-Your-Own-Key (BYOK) multi-provider routing with automatic failover, and a resumable A/B evaluation harness measuring retrieval recall, faithfulness, correctness, abstention accuracy, latency, and cost.
 
 ---
 
-## System Architecture
+## Key Capabilities
 
-Solid boxes are implemented today (`P00`–`P10`); dashed boxes represent planned Track 1–2 components (`P11`–`P29`).
+### Backend Platform (`backend/`)
+- **Full REST & SSE API (`9` v1 routers, `57` paths / `66` operations):** Health, Auth, Demo, Workspaces, Documents, Inspector, Chat, Evals, and Providers — locked deterministically in [contracts/openapi.snapshot.json](contracts/openapi.snapshot.json) (`v0.1.0`) and [contracts/sse-events.schema.json](contracts/sse-events.schema.json).
+- **Document Ingestion & Durable Jobs:** Disk-backed streaming uploads (`direct_backend` and `presigned_s3`), magic-byte and UTF-8 validation, subprocess-isolated PDF parsing (`pypdfium2` + `pdfplumber`), Bengali Bijoy/broken-CMap triage, bilingual Vision OCR fallback, section-aware chunking, and an event-driven `SKIP LOCKED` in-process DB job runner (`JOB_RUNNER_MODE=inprocess_db`).
+- **Hybrid Retrieval & Agentic RAG Chat:** Weighted Reciprocal Rank Fusion (RRF) combining `pgvector` `halfvec` HNSW search (`768`, `1024`, `1536` dims), `'simple'` full-text search, and `pg_trgm` exact-code matching, multi-hop cross-checking, conflict detection, deterministic `[[cN]]` citation verification, SSE streaming, cancellation, and Markdown / WeasyPrint Bengali PDF export.
+- **Multi-Provider `ModelRouter` & BYOK Security:** Externalized [provider_catalog.json](backend/config/provider_catalog.json) (`9` providers, `20` enabled models) and [pricing_catalog.json](backend/config/pricing_catalog.json). User API keys are encrypted with AES-256-GCM envelope encryption using injective AAD (`{owner_type}:{owner_id}:{provider_id}:{kek_version}`) and key-rotation support. Outbound HTTP requests traverse DNS-pinned `SSRFGuardedTransport`.
+- **Evaluation Harness & Demo Quota Shield:** Dataset import/export, resumable A/B evaluation runs with judge grading and comparison APIs, a 7-layer `DemoGuard` (optional fail-closed Cloudflare Turnstile, Postgres sliding-window rate limits with optional Redis profile, UTC daily breakers), an idempotent zero-AI Demo corpus seed CLI, and an explicit zero-polling session retention cleanup CLI (`python -m provena.auth.retention`).
+
+### Web Workspace (`frontend/`)
+All **6 Next.js 16 App Router screens** are implemented with strict TypeScript, per-request nonce CSP (`frontend/src/proxy.ts`), responsive layouts, light/dark themes, and WCAG 2.1 AA axe-core coverage:
+
+| Route | Screen |
+| :--- | :--- |
+| `/` | Landing / Read-Only Demo Workspace with cached starter prompts |
+| `/chat` | 3-pane Agentic Chat Workbench with inline `[[cN]]` citations, conflict badges, Source Inspector & Decision Trace |
+| `/documents` | Document Library, upload dropzone, version-conflict handling, and live SSE processing queue |
+| `/documents/[documentId]` | Side-by-Side PDF Inspector (`react-pdf` + synced Markdown extraction viewer) |
+| `/evals` | Evaluation Dashboard with dataset import, scorecards, Recharts A/B comparison, and case trace drawer |
+| `/settings` | Provider Cards, BYOK key management, routing matrix, drag-and-drop fallback priority list, and usage/quota panel |
+
+---
+
+## Architecture & Repository Layout
 
 ```mermaid
 flowchart LR
-    Client["Web / API Client (Next.js scaffold)"]
-    Auth["Dual-Mode Auth + CSRF (cookie or bearer)"]
-    API["FastAPI v1 Layer (29 live routes / 66 contract)"]
-    Guard["7-Layer DemoGuard + Turnstile"]
-    Router["ModelRouter + Cooldown Breaker"]
-    Adapters["6 Adapters (9 catalog providers)"]
-    Upload["Streaming Upload Validation + pypdfium2 Probe"]
-    Cloner["Zero-Quota Sample Pack Cloner"]
-    DB[("PostgreSQL 17 + pgvector 0.8.7 (27 tables, HNSW)")]
+    Browser["Browser (6 Next.js 16 Screens)"]
+    Next["Next.js 16 (App Router, Nonce CSP)"]
+    API["FastAPI v1 API (9 Routers, 57 Paths / 66 Ops)"]
+    Jobs["Event-Driven DB Job Runner (subprocess PDF/WeasyPrint)"]
+    Router["ModelRouter + Cooldown Breaker (9 Providers, 20 Models)"]
+    Guard["7-Layer DemoGuard + Optional Turnstile"]
+    DB[("PostgreSQL 17 + pgvector 0.8.7 (27 Tables, HNSW)")]
     Store[("ObjectStorage (Local FS or S3 s3v4)")]
-    Redis[("Optional Redis 7 (profile: redis)")]
-    Planned["Planned P11-P18: Ingestion Runner, Hybrid RAG, SSE Chat, Eval Harness"]
+    Redis[("Optional Redis 7 (--profile redis)")]
 
-    Client --> Auth --> API
+    Browser --> Next --> API
     API --> Guard
     Guard --> Redis
     Guard --> DB
-    API --> Upload --> Store
-    Upload --> DB
-    API --> Cloner --> Store
-    Cloner --> DB
-    API --> Router --> Adapters
-    Router --> DB
-    API -.-> Planned
-    Planned -.-> Router
-    Planned -.-> DB
-    Planned -.-> Store
+    API --> Jobs
+    Jobs --> Store
+    Jobs --> DB
+    Jobs --> Router
+    API --> Router
+    API --> Store
+    API --> DB
 ```
 
----
-
-## Engineering & Security Highlights
-
-- **Zero-Hardcode Multi-Provider Routing ([router.py](backend/src/provena/providers/router.py), [provider_catalog.json](backend/config/provider_catalog.json)):** Provider endpoints, capability flags, free-tier privacy notices, token limits, and pricing metadata live exclusively in external JSON catalogs validated at startup via Draft 2020-12 JSON Schema. Six concrete adapters (`GeminiAdapter`, `OpenAICompatAdapter`, `AnthropicAdapter`, `CloudflareEmbedAdapter`, `JinaAdapter`, `CohereRerankAdapter`) serve 9 catalog providers, including OpenRouter `data_collection="deny"` opt-in, `x-goog-api-key` header auth (never query params), offline-safe `tiktoken` (`input + max_output_tokens`) gating, atomic `ON CONFLICT` cooldown backoff, and strict same-`space_key` isolation on embeddings so vectors from incompatible spaces are never mixed.
-- **BYOK Envelope Encryption ([credentials.py](backend/src/provena/providers/credentials.py)):** User-supplied API keys use hardcoded `AES-256-GCM` envelope encryption with per-record DEKs and fresh 12-byte nonces. Injective AAD (`{owner_type}:{owner_id}:{provider_id}:{kek_version}`) binds both DEK and ciphertext to the owning user/session and provider, preventing cross-owner or cross-provider swap attacks. Key rotation rewraps DEKs via zeroed mutable `bytearray` buffers without decoding plaintext to `str`. Refcounted `registered_secret` hooks and regex processors scrub secrets before structured logs or error envelopes leave the process.
-- **SSRF & Streaming Upload Defense ([http_client.py](backend/src/provena/core/http_client.py), [validation.py](backend/src/provena/ingestion/validation.py)):** Outbound HTTP requests traverse `SSRFGuardedTransport`, which resolves DNS once, blocks loopback/private/link-local/metadata/IPv4-mapped/6to4/Teredo/NAT64 addresses and redirects, and dials the pinned IP while preserving SNI and `Host`. Probe endpoints reject draft URL overrides with saved keys (preventing key exfiltration) and never return HTTP `401` on upstream auth failures (`502 PROVIDER_AUTH_FAILED` or `200 ok: false` on `/test`). Uploads stream to disk-backed temp files (never buffering 50 MB in RAM), enforce magic-byte and Bengali UTF-8 boundary-safe sniffing, emit RFC 5987 safe `Content-Disposition` headers, verify S3 object headers/size/SHA-256 on `commit-upload` with immediate deletion on failure, and serialize `pypdfium2` integrity probing behind a lock and semaphore.
-- **PgBouncer / Neon-Safe PostgreSQL + `pgvector` ([session.py](backend/src/provena/db/session.py), [0001_initial_schema.py](backend/alembic/versions/0001_initial_schema.py)):** Separate runtime (`DATABASE_URL`) and migration (`DATABASE_URL_DIRECT`, fail-closed) DSNs strip `sslmode`/`channel_binding` cleanly and attach `ssl.create_default_context()` under `DB_SSL_MODE=require`. In `pgbouncer` mode, SQLAlchemy uses `NullPool`, disabled asyncpg/SQLAlchemy statement caches, and UUID prepared statement names. `chunk_embeddings` uses narrow 5-column packing with a composite FK enforcing dimension parity, partial expression `halfvec` HNSW indexes for `768`, `1024`, and `1536` dims, and a shared KNN helper running transaction-local `SET LOCAL hnsw.iterative_scan`. Short-lived DB transactions are explicitly closed before outbound HTTP, storage streaming, or PDF probing.
-- **7-Layer Demo Quota Shield ([guard.py](backend/src/provena/demo/guard.py), [0002_demo_rate_limit_buckets.py](backend/alembic/versions/0002_demo_rate_limit_buckets.py)):** Protects public demo traffic through read-only demo enforcement (`403 DEMO_READ_ONLY`), zero-call cached starter playback, execution ceilings, fail-closed optional Cloudflare Turnstile verification, session/global concurrency caps with unconditional `finally:` release, dual-bucket hourly sliding-window rate limits (`pg_advisory_xact_lock` in Postgres by default, lazy-imported Redis Lua script optional), and atomic UTC-midnight global daily query/token breakers.
+```text
+.
+├── .github/
+│   ├── workflows/                 # ci.yml, security.yml, e2e-live.yml, release.yml, maintenance.yml
+│   ├── ISSUE_TEMPLATE/            # bug_report.yml, feature_request.yml, config.yml
+│   ├── codeql/codeql-config.yml   # CodeQL paths & .agents/ exclusions
+│   ├── CODEOWNERS
+│   ├── dependabot.yml             # uv, npm, docker, docker-compose, github-actions
+│   └── pull_request_template.md
+├── backend/
+│   ├── alembic/versions/          # Reversible migrations (0001, 0002; 27 tables)
+│   ├── config/                    # Externalized provider_catalog.json & pricing_catalog.json
+│   ├── scripts/                   # export_openapi.py, verify_catalog.py
+│   ├── seed/                      # Idempotent zero-AI Demo corpus & golden eval dataset
+│   ├── src/provena/               # FastAPI app, agent, auth, chat, core, db, demo, evaluation, export, ingestion, jobs, providers, retrieval, storage
+│   ├── tests/                     # 43 unit, 18 integration, 3 contract, plus e2e_upstream/ mock server
+│   ├── Dockerfile                 # Multi-stage non-root python:3.12-slim + Noto Sans Bengali
+│   ├── pyproject.toml             # uv_build, dependencies, ruff ALL, mypy strict, pytest config
+│   └── uv.lock
+├── frontend/
+│   ├── scripts/                   # sync-pdf-worker.mjs, start-standalone.mjs
+│   ├── src/app/                   # 6 App Router screens + error/not-found/icons
+│   ├── src/components/            # UI primitives & feature modules
+│   ├── src/lib/                   # API client, generated OpenAPI types, CSP, Zod schemas, state
+│   ├── src/tests/                 # 37 Vitest unit specs, mock-contract E2E, WCAG 2.1 AA, live E2E
+│   ├── Dockerfile                 # Multi-stage non-root node:24.24-slim standalone server
+│   ├── package.json
+│   └── package-lock.json
+├── contracts/
+│   ├── openapi.snapshot.json      # Canonical OpenAPI 3.1 snapshot (v0.1.0, 57 paths / 66 ops)
+│   └── sse-events.schema.json     # Draft 2020-12 JSON Schema for chat & ingestion SSE payloads
+├── docs/
+│   ├── master-api-contract.md     # Wire contract, auth/upload modes, and [[cN]] citation spec
+│   └── render-deployment.md       # Render + Neon + S3 + Vercel production deployment runbook
+├── docker-compose.yml             # Local full stack (postgres, backend, frontend, optional redis)
+├── docker-compose.memtest.yml     # 512 MB / 0.25 vCPU resource-cap override simulating Render Free
+├── render.yaml                    # Render Free Blueprint for provena-api
+├── .env.docker.example            # Local Docker env template (90 keys)
+├── .env.cloud.example             # Cloud env template (86 keys; 6 NEXT_PUBLIC_* for Vercel)
+├── .gitleaks.toml                 # Pinned Gitleaks CLI configuration
+├── .pre-commit-config.yaml        # Local CI-parity git hooks
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── DESIGN.md
+├── PRODUCT.md
+└── LICENSE                        # MIT
+```
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
+| Layer | Technologies & Pinned Versions |
 | :--- | :--- |
-| **Backend API** | Python `>=3.12` (`uv` / `uv_build`), FastAPI `>=0.168`, Uvicorn, Starlette `>=0.49.1`, Pydantic v2, `pydantic-settings`, `structlog` |
-| **Database & Search** | PostgreSQL 17 (`pgvector/pgvector:0.8.7-pg17`), `pgvector`, `pg_trgm`, `citext`, `'simple'` FTS, SQLAlchemy 2.x async, `asyncpg`, Alembic `>=1.20` |
-| **Storage & Security** | Local atomic filesystem + S3 (`boto3`, path-style `s3v4`), `cryptography` (`AES-256-GCM`), `argon2-cffi`, `httpx` (DNS-pinned transport) |
-| **Document Tooling** *(installed; pipelines in `P11`–`P17`)* | `pypdfium2`, `pdfplumber`, `Pillow`, `charset-normalizer`, `tiktoken`, `markdown-it-py`, `nh3`, `jinja2`, `weasyprint` (`fonts-noto-core` / `Noto Sans Bengali` in Docker) |
-| **Frontend** *(scaffold only; UI in `P20`–`P29`)* | Next.js `16.5.3`, React `19.3.1`, TypeScript 5, Tailwind CSS `4.3.3`, ESLint 10, Prettier, Vitest, Playwright |
-| **Testing & Quality** | `pytest`, `pytest-asyncio`, `respx`, `hypothesis`, `ruff` (`select = ["ALL"]`), `mypy` (`strict = true`) |
-| **Infrastructure** | Docker Compose (`postgres`, `backend`, `frontend`, optional `redis` profile), Render/Vercel/Neon cloud env template |
+| **Backend Runtime** | Python `>=3.12` (`.python-version`: `3.12`), `uv` `0.14.0` (`uv_build>=0.14.0,<0.15.0`) |
+| **Backend Framework** | FastAPI `>=0.168.4`, Starlette `>=0.49.1`, Uvicorn `>=0.58.0`, Pydantic v2, `pydantic-settings>=2.16.4`, `structlog>=26.1.0` |
+| **Database & Search** | PostgreSQL `17` (`pgvector/pgvector:0.8.7-pg17`), `pgvector>=0.5.1`, `pg_trgm`, `citext`, SQLAlchemy `>=2` (`[asyncio]`), `asyncpg>=0.32.0`, Alembic `>=1.20.1` |
+| **Storage & Security** | Local FS + S3 (`boto3>=1.45.6`, path-style `s3v4`), `cryptography>=51.0.1` (`AES-256-GCM`), `argon2-cffi>=25.1.0`, `httpx>=0.29.0` |
+| **Documents & Export** | `pypdfium2>=5.16.0`, `pdfplumber>=0.11.11`, `Pillow>=13.0.0`, `charset-normalizer>=3.5.3`, `tiktoken>=0.14.0`, `markdown-it-py>=4.4.0`, `nh3>=0.3.8`, `jinja2>=3.1.6`, `weasyprint>=70.0` (`fonts-noto-core`) |
+| **Frontend** | Node.js `24.x` (`node:24.24-slim`), Next.js `16.5.3` (Turbopack), React `19.3.1`, TypeScript `^5` (`strict`), Tailwind CSS `4.3.3` |
+| **Frontend Libraries** | TanStack Query `^5.108.9`, Zustand `^5.1.1`, Zod `^4.6.7`, `react-pdf` `11.1.0`, `pdfjs-dist` `6.5.438`, Recharts `^3.11.3`, `@dnd-kit/*`, `@marsidev/react-turnstile`, `react-markdown`, `rehype-sanitize`, `remark-gfm`, `radix-ui`, `sonner` |
+| **Testing & Quality** | `pytest>=9.2.0`, `pytest-asyncio>=1.5.0`, `hypothesis>=6.177.1`, `respx>=0.23.1`, `ruff>=0.17.8` (`ALL`), `mypy>=2.5.0` (`strict`), Vitest `^5.1.2`, Playwright `^1.66.1`, `@axe-core/playwright` `^4.14.1`, ESLint `^10`, Prettier `^3.10.3`, `openapi-typescript` `^7.13.0` |
+| **Deployment** | Docker Compose, Render Free ([render.yaml](render.yaml)), Vercel Hobby, Neon Postgres 17 + S3-compatible object storage, optional Redis `7-alpine` |
 
 ---
 
-## Repository Layout
-
-```text
-.
-├── .env.docker.example              # Local Docker template (cookie auth, local storage, direct uploads)
-├── .env.cloud.example               # Cloud template (Neon + S3 presigned + Render + Vercel bearer auth)
-├── docker-compose.yml               # Local stack (postgres 17+pgvector, backend, frontend, optional redis)
-├── docker-compose.memtest.yml       # 512 MB / 0.25 vCPU override simulating constrained free-tier hosting
-├── contracts/
-│   ├── openapi.snapshot.json        # Placeholder until P19 exports the live FastAPI OpenAPI 3.1 schema
-│   └── sse-events.schema.json       # Draft 2020-12 JSON Schema for chat & ingestion SSE payloads
-├── docs/
-│   └── master-api-contract.md       # Frozen 66-route REST, SSE, and [[cN]] citation wire contract
-├── frontend/                        # Next.js 16 + Tailwind v4 scaffold (UI screens planned in P20-P29)
-│   ├── Dockerfile
-│   └── package.json
-└── backend/
-    ├── Dockerfile                   # Non-root python:3.12-slim + Noto Sans Bengali + locked --workers 1
-    ├── pyproject.toml               # uv_build, dependencies, ruff ALL, mypy strict, pytest config
-    ├── alembic/versions/            # Reversible migrations (0001_initial_schema, 0002_demo_rate_limit_buckets)
-    ├── config/
-    │   ├── provider_catalog.json    # 9 providers, capability flags, privacy notices, routing defaults
-    │   └── pricing_catalog.json     # Externalized per-1M token and per-page cost estimates
-    ├── scripts/
-    │   └── verify_catalog.py        # Offline + optional live catalog verification CLI
-    ├── seed/
-    │   ├── demo_corpus/             # 4 static PDFs, 2 PNGs, corpus_manifest.json, starter_prompts_cache.json
-    │   ├── demo_golden_dataset.json # 36 golden eval cases + 2 static pre-P18 baseline/candidate runs
-    │   └── seed_demo.py             # Idempotent zero-AI Demo corpus seed CLI
-    ├── src/provena/
-    │   ├── main.py                  # App factory, lifespan, CORS, request-ID middleware, semaphores
-    │   ├── api/v1/                  # health, auth, demo, workspaces, documents, providers
-    │   ├── auth/                    # Dual-mode session service, CSRF, IP extraction, Turnstile
-    │   ├── core/                    # Config, error envelope, redacting logger, SSRF HTTP, Argon2/HMAC
-    │   ├── db/                      # DSN sanitizer, pool/iterative-scan helpers, 27 ORM models
-    │   ├── demo/                    # 7-layer DemoGuard, sliding-window rate limiters, sample cloner
-    │   ├── ingestion/               # Upload validation, magic bytes, streaming temp file, PDF probe
-    │   ├── providers/               # Catalog loader, BYOK envelope crypto, ModelRouter, 6 adapters
-    │   └── storage/                 # ObjectStorage ABC, LocalObjectStorage, S3ObjectStorage
-    └── tests/
-        ├── unit/                    # 24 unit test modules (no DB or network required)
-        └── integration/             # 6 live PostgreSQL/pgvector integration test modules
-```
-
----
-
-## Quick Start (Verified Local Backend)
-
-> **Note:** Only the backend API (`P00`–`P10`) is runnable today. `frontend/` is currently a Next.js 16 scaffold; screens are scheduled for `P20`–`P29`.
+## Quick Start & Local Development
 
 ### Prerequisites
-- Docker Desktop (for `pgvector/pgvector:0.8.7-pg17`)
-- [`uv`](https://docs.astral.sh/uv/) (Python 3.12 interpreter is pinned via `backend/.python-version`)
+- **[Docker Desktop](https://www.docker.com/)** (runs `pgvector/pgvector:0.8.7-pg17` and optional full stack)
+- **[`uv`](https://docs.astral.sh/uv/)** (Python `3.12`)
+- **Node.js `24.x`** and **npm**
 
-### 1. Create local env file & start PostgreSQL
+### Option A: Full Stack with Docker Compose
 
-Copy `.env.docker.example` to `.env.docker` (gitignored) and replace every `CHANGE_ME_*` value. Generate strong secrets with Python inside `backend/`:
+1. Copy [.env.docker.example](.env.docker.example) to `.env.docker` (gitignored) and replace every `CHANGE_ME_*` value using Python CSPRNG helpers inside `backend/`:
+   ```bash
+   cp .env.docker.example .env.docker
+   cd backend
+   uv sync --frozen
+   uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+   uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
+   cd ..
+   ```
+2. Boot PostgreSQL, Backend (`http://localhost:8000`), and Frontend (`http://localhost:3000`):
+   ```bash
+   docker compose --env-file .env.docker up -d --build --wait
+   docker compose --env-file .env.docker exec backend alembic upgrade head
+   docker compose --env-file .env.docker exec backend python seed/seed_demo.py
+   ```
+   *(Optional)* Simulate Render Free 512 MB / 0.25 vCPU caps:
+   ```bash
+   docker compose --env-file .env.docker -f docker-compose.yml -f docker-compose.memtest.yml up -d
+   ```
+   *(Optional)* Enable Redis rate limiting with `--profile redis` and `REDIS_URL=redis://redis:6379/0`.
 
+### Option B: Local Host Development (`uv` + `npm` + Postgres container)
+
+Start only Postgres:
 ```bash
-cd backend
-uv sync
-uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
-uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
-```
-
-From the repository root, start only PostgreSQL (leave `POSTGRES_PORT=5432` or override it if port `5432` is already in use):
-
-```bash
-cp .env.docker.example .env.docker
 docker compose --env-file .env.docker up -d --wait postgres
 ```
 
-### 2. Migrate, seed the static Demo corpus, and launch FastAPI
-
-Because `Settings` uses `env_file=None` (reads strictly from process environment variables), export local host settings when running Alembic, seeding, or Uvicorn directly from `backend/` — note the DB host is `127.0.0.1` on the host machine (Docker Compose uses the `postgres` service hostname internally).
+`Settings` reads strictly from process environment variables (`env_file=None`). Export your local values (pointing DB host to `127.0.0.1`) and run migrations, seed, and FastAPI:
 
 **Windows PowerShell 5.1:**
 ```powershell
@@ -211,49 +214,130 @@ uv run python seed/seed_demo.py
 uv run uvicorn provena.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Verify the running backend:
-- `GET http://127.0.0.1:8000/api/v1/health` — DB-free liveness probe (`{"status": "ok", ...}`).
-- `GET http://127.0.0.1:8000/api/v1/ready` — verifies DB connectivity, `pgvector` version, partial HNSW indexes, and storage round-trip.
-- `GET http://127.0.0.1:8000/api/v1/demo` — returns the seeded 4-document Demo workspace and 3 cached starter prompts (`live_ai_calls=0`).
-
-Stop PostgreSQL cleanly with `docker compose --env-file .env.docker down` (add `-v` only when intentionally wiping local database state).
-
----
-
-## Verification & Quality Gates
-
-Run inside `backend/` (integration tests read `DATABASE_URL_DIRECT` or `TEST_DATABASE_URL_DIRECT` and skip automatically if unset):
-
+In a second terminal, start the Next.js frontend:
 ```bash
-uv run pytest tests/unit tests/integration -v
-uv run ruff check src tests seed alembic
-uv run ruff format --check src tests seed alembic
-uv run mypy src/provena
-uv run alembic check
-uv run python scripts/verify_catalog.py
+cd frontend
+npm ci
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000 npm run dev
 ```
 
-Current verified baseline (against `pgvector/pgvector:0.8.7-pg17`):
-- **Tests:** `350 passed, 1 skipped` (only skip: Windows unprivileged symlink test in `tests/unit/test_storage_local.py`).
-- **Type Check:** `mypy --strict` passed across `57` source files in `src/provena`.
-- **Lint & Format:** `ruff check` (`select = ["ALL"]`) and `ruff format --check` clean across `96` files (`src`, `tests`, `seed`, `alembic`).
-- **Schema:** Alembic head `0002_demo_rate_limit_buckets` (`27` app tables, `alembic check` clean, reversible `upgrade -> downgrade base -> upgrade head`).
+Verify the stack:
+- `GET http://127.0.0.1:8000/api/v1/health` — DB-free liveness probe
+- `GET http://127.0.0.1:8000/api/v1/ready` — DB, `pgvector`, HNSW index, and storage readiness probe
+- `GET http://127.0.0.1:8000/api/v1/demo` — seeded Demo corpus overview (`0` live AI calls)
+- `http://localhost:3000` — Next.js web workspace
 
 ---
 
-## API Contract & Documentation
+## Configuration & Environment Variables
 
-- **[docs/master-api-contract.md](docs/master-api-contract.md)** — Frozen 66-endpoint REST specification, dual-mode upload & auth contracts, JSON URL-minting rules (zero `302` redirects), and the canonical `[[cN]]` inline citation wire rule (`§8.1`).
-- **[contracts/sse-events.schema.json](contracts/sse-events.schema.json)** — Draft 2020-12 JSON Schema for chat (`meta`, `status`, `trace_step`, `token`, `citation`, `failover_toast`, `done`, `error`) and ingestion (`doc_status`, `page_progress`, `heartbeat`) SSE events.
-- **[contracts/openapi.snapshot.json](contracts/openapi.snapshot.json)** — Currently a `0.0.0-placeholder` file; scheduled to be overwritten deterministically from FastAPI in `P19`.
-- **[.env.docker.example](.env.docker.example)** & **[.env.cloud.example](.env.cloud.example)** — Full environment contract templates for local Docker vs cloud (`Neon` + `S3` + `Render` + `Vercel`) deployment.
+Full templates live in [.env.docker.example](.env.docker.example) (`90` keys, local Compose + cookie mode) and [.env.cloud.example](.env.cloud.example) (`86` keys, Neon + S3 + Render + Vercel bearer mode). Backend `Settings` defines **80** fields validated fail-closed at startup.
 
-**Currently live `/api/v1` surface (`29` of `66` contract routes):**
-- **Health (`2`):** `GET /health`, `GET /ready`
-- **Auth (`5`):** `POST /auth/session`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`
-- **Demo (`1`):** `GET /demo`
-- **Workspaces (`5`):** `GET /workspaces`, `POST /workspaces`, `PATCH /workspaces/{workspace_id}`, `DELETE /workspaces/{workspace_id}`, `POST /workspaces/{workspace_id}/load-sample`
-- **Documents (`8`):** `GET /workspaces/{workspace_id}/documents`, `POST .../preflight`, `POST .../upload-url`, `POST .../commit-upload`, `POST .../upload`, `PATCH /documents/{document_id}`, `DELETE /documents/{document_id}`, `POST .../bulk`
-- **Providers & BYOK (`8`):** `GET /providers/catalog`, `GET /providers/settings`, `PUT /providers/{provider_id}/credential`, `DELETE /providers/{provider_id}/credential`, `POST /providers/{provider_id}/test`, `PUT /providers/routing`, `PUT /providers/fallback-order`, `GET /providers/usage`
+### Core Backend Settings (`backend/` & `render.yaml`)
 
-The remaining `37` routes (internal wakeup, workspace/document re-index & queue controls, ingestion SSE, Document Inspector & signed streaming, Chat Workbench & export, and Evaluation Harness) are planned across `P13`–`P18`.
+| Group | Key Variables | Required / Default | Notes |
+| :--- | :--- | :--- | :--- |
+| **App & Origins** | `APP_ENV`, `PUBLIC_FRONTEND_ORIGIN`, `PUBLIC_BACKEND_ORIGIN`, `INTERNAL_WAKEUP_TOKEN` | `development`, localhost defaults, `None` | Exact CORS origin required in `production` (never `*`) |
+| **Database** | `DATABASE_URL`, `DATABASE_URL_DIRECT`, `DB_POOL_MODE`, `DB_SSL_MODE`, `SUPPORTED_INDEXED_EMBEDDING_DIMS`, `HNSW_MAX_SCAN_TUPLES` | DSNs **required**; `direct`, `disable`, `[768,1024,1536]`, `20000` | Use `pgbouncer` + `require` on Neon/cloud; `DATABASE_URL_DIRECT` is strictly for Alembic/DDL |
+| **Storage & Upload** | `STORAGE_BACKEND`, `LOCAL_STORAGE_PATH`, `ASSET_URL_SIGNING_KEY`, `S3_ENDPOINT_URL`, `S3_ADDRESSING_STYLE`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `UPLOAD_STRATEGY`, `PRESIGN_EXPIRES_SECONDS` | `local`, `/data/storage`, `direct_backend`, `900` | `ASSET_URL_SIGNING_KEY` (32B+) required in `local`; all 5 `S3_*` vars required in `s3` |
+| **Auth & Sessions** | `AUTH_TRANSPORT`, `COOKIE_DOMAIN`, `COOKIE_SECURE`, `SESSION_TTL_HOURS`, `ANON_SESSION_RETENTION_DAYS`, `TRUSTED_PROXY_COUNT`, `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | `cookie`, `None`, `false`, `168`, `14`, `0`, `65536`, `3`, `4` | Cross-origin Vercel ↔ Render uses `bearer` + `COOKIE_SECURE=true` + `19456` KiB Argon2 |
+| **BYOK & SSRF** | `BYOK_KEK_KEYS`, `BYOK_ACTIVE_KEK_VERSION`, `BYOK_FINGERPRINT_KEY`, `ALLOW_PRIVATE_CUSTOM_ENDPOINTS`, `ALLOW_HTTP_CUSTOM_ENDPOINTS` | Keyring/version/fingerprint **required**; flags `false` | JSON map `{"v1":"<base64-32B>"}`; fingerprint key must be 32B+ |
+| **Jobs & PDF** | `JOB_RUNNER_MODE`, `WEB_CONCURRENCY`, `MAX_CONCURRENT_INGEST_JOBS`, `JOB_LEASE_SECONDS`, `JOB_HEARTBEAT_SECONDS`, `PDF_ISOLATION_MODE`, `EXPORT_PDF_TIMEOUT_SECONDS`, `REDIS_URL` | `inprocess_db`, `1`, `1`, `120`, `20`, `subprocess`, `45`, `None` | Boot guard rejects `WEB_CONCURRENCY > 1` in `inprocess_db` mode |
+| **Ingestion** | `MAX_UPLOAD_SIZE_MB`, `MAX_FILES_PER_BATCH`, `MAX_TOTAL_PAGES_PER_DOC`, `MAX_VISION_PAGES_PER_JOB`, `VISION_MAX_IMAGE_DIM_PX`, `VISION_RPM_PACING_MS`, `BIJOY_DETECTION_MODE`, `BIJOY_CONVERTER_HOOK_ENABLED` | `50`, `10`, `200`, `40`, `1600`, `4500`, `vision_fallback`, `false` | Tuned lower in `render.yaml` (`150` pages, `20` vision pages, `1400` px) |
+| **Demo & Turnstile** | `DEMO_RATE_LIMIT_SESSION_PER_HOUR`, `DEMO_RATE_LIMIT_IP_PER_HOUR`, `DEMO_GLOBAL_DAILY_QUERIES`, `DEMO_GLOBAL_DAILY_TOKENS`, `DEMO_MAX_CONCURRENT_PER_SESSION`, `DEMO_MAX_CONCURRENT_GLOBAL`, `DEMO_MAX_PROMPT_CHARS`, `DEMO_MAX_HOPS`, `DEMO_MAX_OUTPUT_TOKENS`, `DEMO_CACHE_TTL_SECONDS`, `TURNSTILE_MODE`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | `60`, `120`, `5000`, `2000000`, `2`, `10`, `1500`, `2`, `1200`, `86400`, `off` | Populate Turnstile keys **before** enabling `TURNSTILE_MODE=optional` |
+| **AI Catalog & Keys** | `PROVIDER_CATALOG_PATH`, `PRICING_CATALOG_PATH`, `SYSTEM_GEMINI_API_KEY`, `SYSTEM_OPENROUTER_API_KEY`, `SYSTEM_GROQ_API_KEY`, `SYSTEM_CF_ACCOUNT_ID`, `SYSTEM_CF_API_TOKEN`, `SYSTEM_JINA_API_KEY`, `SYSTEM_COHERE_API_KEY`, `OPENROUTER_DATA_COLLECTION_DENY` | JSON catalog paths; all keys optional (`None`); `false` | System keys stay strictly on backend / Render secrets |
+| **Retrieval** | `RETRIEVAL_RRF_K`, `RETRIEVAL_WEIGHT_SEMANTIC`, `RETRIEVAL_WEIGHT_FTS`, `RETRIEVAL_WEIGHT_EXACT_CODE`, `RETRIEVAL_DIVERSITY_MAX_PER_DOC`, `RETRIEVAL_CANDIDATE_POOL_SIZE` | `60`, `1.0`, `1.0`, `1.5`, `2`, `50` | Controls weighted RRF fusion and per-doc diversity cap |
+
+### Compose-Only Postgres Init Variables (`.env.docker.example`)
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` (default `5432`).
+
+### Frontend Public Variables (`frontend/` & Vercel — Strictly These 6 Only)
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_API_BASE_URL` | `""` (Compose: `http://localhost:8000`) | Backend API origin or relative prefix |
+| `NEXT_PUBLIC_AUTH_TRANSPORT` | `cookie` | `cookie` (same-site local) or `bearer` (cross-origin Vercel ↔ Render) |
+| `NEXT_PUBLIC_UPLOAD_STRATEGY` | `direct_backend` | `direct_backend` or `presigned_s3` |
+| `NEXT_PUBLIC_S3_ORIGIN` | `""` | Allowed S3 origin for CSP `connect-src` / `img-src` when presigned |
+| `NEXT_PUBLIC_TURNSTILE_MODE` | `off` | `off` or `optional` |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | `""` | Cloudflare Turnstile public site key |
+
+> **Never** pass backend secrets, DSNs, `SYSTEM_*` keys, or `BYOK_*` keys to `frontend/` or Vercel.
+
+---
+
+## Quality Checks & Testing
+
+These commands match [.github/workflows/ci.yml](.github/workflows/ci.yml) and [.github/workflows/e2e-live.yml](.github/workflows/e2e-live.yml) 1:1.
+
+### Backend (`cd backend`)
+```bash
+uv sync --frozen
+uv run --frozen ruff check src tests seed alembic scripts
+uv run --frozen ruff format --check src tests seed alembic scripts
+uv run --frozen mypy src/provena
+uv run --frozen python scripts/verify_catalog.py
+uv run --frozen python scripts/export_openapi.py --check
+uv run --frozen pytest tests/unit tests/contract/test_openapi_snapshot.py -v
+```
+With PostgreSQL `pgvector/pgvector:0.8.7-pg17` running and `DATABASE_URL_DIRECT` exported:
+```bash
+uv run --frozen alembic upgrade head
+uv run --frozen alembic check
+uv run --frozen alembic downgrade base && uv run --frozen alembic upgrade head
+uv run --frozen python seed/seed_demo.py
+uv run --frozen pytest tests/contract tests/integration -v
+```
+Periodic retention cleanup CLI (dry-run by default):
+```bash
+uv run --frozen python -m provena.auth.retention --dry-run --prune-expired-demo-buckets
+```
+
+### Frontend (`cd frontend`)
+```bash
+npm ci
+npm run check:pdf-worker
+npm run lint
+npm run format:check
+npm run typecheck
+npm run generate:api && git diff --exit-code -- src/lib/api/generated/schema.d.ts
+npm test
+npm run build
+npm run test:e2e
+```
+
+### Full-Stack Live E2E (Mock Upstream)
+Uses [docker-compose.e2e.yml](backend/tests/e2e_upstream/docker-compose.e2e.yml) (test-only; never used in production):
+```bash
+docker compose --project-directory . --env-file .env.docker \
+  -f docker-compose.yml -f backend/tests/e2e_upstream/docker-compose.e2e.yml up -d --build --wait
+cd frontend && PLAYWRIGHT_LIVE=1 npx playwright test src/tests/e2e/live --reporter=list
+```
+
+---
+
+## CI/CD, Security & Deployment
+
+| Workflow | Trigger | Purpose |
+| :--- | :--- | :--- |
+| [ci.yml](.github/workflows/ci.yml) | PR / push to `main`, `workflow_dispatch` | Path-filtered backend quality & integration (`pgvector:0.8.7-pg17` + WeasyPrint Bengali libs), frontend quality/unit/build, Playwright mock-contract + WCAG 2.1 AA, Docker/Compose smoke, and `ci-gate` aggregator |
+| [security.yml](.github/workflows/security.yml) | PR / push to `main`, weekly Mon `04:00 UTC`, `workflow_dispatch` | CodeQL (`python`, `javascript-typescript`), `pip-audit`, `npm audit`, pinned SHA-256-verified Gitleaks CLI (`.gitleaks.toml`), Hadolint, and Trivy FS/misconfig scan |
+| [e2e-live.yml](.github/workflows/e2e-live.yml) | Push to `main`, weekly Mon `03:00 UTC`, `workflow_dispatch` | Boots full Compose stack with mock upstream and runs Playwright live Flows 1–8 |
+| [release.yml](.github/workflows/release.yml) | Tag `v*.*.*`, `workflow_dispatch` | Verifies tag & gates, publishes `ghcr.io/cyphex-0/provena-api` & `provena-web` with SBOM + build provenance attestations, creates GitHub Release with contract snapshots & `SHA256SUMS.txt`, and runs optional `production` smoke checks |
+| [maintenance.yml](.github/workflows/maintenance.yml) | Weekly Sun `05:00 UTC`, `workflow_dispatch` | Runs `provena.auth.retention` (`--dry-run` on schedule; skips cleanly if `production` secrets are not yet configured) |
+
+**Cloud Deployment:**
+- **Backend API:** Render Blueprint ([render.yaml](render.yaml), `autoDeployTrigger: commit` on `main`, `healthCheckPath: /api/v1/health`). Full runbook: [docs/render-deployment.md](docs/render-deployment.md).
+- **Frontend UI:** Vercel Git integration (`output: process.env.VERCEL ? undefined : "standalone"` in `frontend/next.config.ts`). Set only the 6 `NEXT_PUBLIC_*` vars.
+- **Database & Storage:** Neon Postgres 17 (`pgvector 0.8.7`) + S3-compatible object storage (path-style `s3v4`).
+- **Dependency Updates:** Grouped weekly Dependabot rules for `uv`, `npm`, `docker`, `docker-compose`, and `github-actions` in [.github/dependabot.yml](.github/dependabot.yml). All third-party GitHub Actions are pinned to full 40-character commit SHAs.
+
+---
+
+## Governance, Documentation & License
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Local setup, CI-parity commands, contract/migration rules, and commit conventions
+- [SECURITY.md](SECURITY.md) — Private vulnerability reporting and defense-in-depth overview
+- [docs/master-api-contract.md](docs/master-api-contract.md) — Frozen REST/SSE contract and `[[cN]]` citation specification
+- [docs/render-deployment.md](docs/render-deployment.md) — Production deployment, migration, seed, and smoke-check runbook
+- [DESIGN.md](DESIGN.md) & [PRODUCT.md](PRODUCT.md) — Design system and product specifications
+- [LICENSE](LICENSE) — MIT License © 2026 `cyphex-0`

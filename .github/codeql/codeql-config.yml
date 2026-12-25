@@ -1,0 +1,17 @@
+name: "Provena CodeQL Configuration"
+
+paths:
+  - backend/src
+  - backend/alembic
+  - backend/scripts
+  - backend/seed
+  - frontend/src
+  - frontend/scripts
+
+paths-ignore:
+  - ".agents/**"
+  - "frontend/public/pdf.worker.min.mjs"
+  - "frontend/src/lib/api/generated/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.spec.ts"

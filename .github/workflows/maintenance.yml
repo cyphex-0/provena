@@ -1,0 +1,103 @@
+name: Maintenance
+
+# Implements docs/render-deployment.md §6 (periodic retention cleanup).
+# Defaults to --dry-run and skips cleanly until the 'production' GitHub Environment
+# has DATABASE_URL configured.
+
+on:
+  schedule:
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview eligible deletions without deleting files or DB rows"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance-retention
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.14.0"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  retention-cleanup:
+    name: Anonymous Session Retention Cleanup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check whether production credentials are configured
+        id: guard
+        env:
+          HAS_DB: ${{ secrets.DATABASE_URL != '' }}
+        run: |
+          if [ "${HAS_DB}" != "true" ]; then
+            echo "DATABASE_URL secret not configured in GitHub Environment 'production'; skipping retention cleanup." >> "${GITHUB_STEP_SUMMARY}"
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Checkout repository
+        if: steps.guard.outputs.configured == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python
+        if: steps.guard.outputs.configured == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies (locked)
+        if: steps.guard.outputs.configured == 'true'
+        working-directory: backend
+        run: uv sync --frozen --no-dev
+
+      - name: Run retention cleanup CLI
+        if: steps.guard.outputs.configured == 'true'
+        working-directory: backend
+        env:
+          APP_ENV: production
+          PUBLIC_FRONTEND_ORIGIN: ${{ vars.PUBLIC_FRONTEND_ORIGIN }}
+          PUBLIC_BACKEND_ORIGIN: ${{ vars.PUBLIC_BACKEND_ORIGIN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+          DB_POOL_MODE: pgbouncer
+          DB_SSL_MODE: require
+          STORAGE_BACKEND: s3
+          LOCAL_STORAGE_PATH: ""
+          S3_ENDPOINT_URL: ${{ vars.S3_ENDPOINT_URL }}
+          S3_ADDRESSING_STYLE: ${{ vars.S3_ADDRESSING_STYLE || 'path' }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          S3_REGION: ${{ vars.S3_REGION }}
+          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          UPLOAD_STRATEGY: presigned_s3
+          AUTH_TRANSPORT: bearer
+          COOKIE_SECURE: "true"
+          BYOK_KEK_KEYS: ${{ secrets.BYOK_KEK_KEYS }}
+          BYOK_ACTIVE_KEK_VERSION: ${{ vars.BYOK_ACTIVE_KEK_VERSION || 'v1' }}
+          BYOK_FINGERPRINT_KEY: ${{ secrets.BYOK_FINGERPRINT_KEY }}
+          ANON_SESSION_RETENTION_DAYS: ${{ vars.ANON_SESSION_RETENTION_DAYS || '7' }}
+          JOB_RUNNER_MODE: inprocess_db
+          WEB_CONCURRENCY: "1"
+          TURNSTILE_MODE: "off"
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'true' || format('{0}', inputs.dry_run) }}
+        run: |
+          if [ "${DRY_RUN}" = "true" ]; then
+            uv run --frozen --no-dev python -m provena.auth.retention --dry-run --prune-expired-demo-buckets
+          else
+            uv run --frozen --no-dev python -m provena.auth.retention --prune-expired-demo-buckets
+          fi
