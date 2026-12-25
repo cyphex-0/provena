@@ -14,6 +14,9 @@ if TYPE_CHECKING:
 
 DEFAULT_MAX_EXCERPT_CHARS = 500
 _INLINE_MARKER_RE = re.compile(r"\[\[([^\[\]\s]+)\]\]")
+_DOUBLE_GROUPED_MARKER_RE = re.compile(r"\[\[\s*([cC]\d+(?:\s*[,;]\s*[cC]\d+|\s+[cC]\d+)*)\s*\]\]")
+_SINGLE_CITE_MARKER_RE = re.compile(r"(?<!\[)\[\s*([cC]\d+(?:\s*[,;]\s*[cC]\d+)*)\s*\](?!\]|\(|\[)")
+_KEY_TOKEN_RE = re.compile(r"[cC]\d+")
 _MULTISPACE_RE = re.compile(r"[ \t]{2,}")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([,.;:!?])")
 
@@ -23,10 +26,10 @@ class ProposedCitation:
     """Optional structured citation claim emitted by the synthesis model for metadata audit."""
 
     citation_key: str
-    document_id: str
-    chunk_id: str
     primary_page: int
     page_numbers: tuple[int, ...]
+    document_id: str | None = None
+    chunk_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,19 +48,45 @@ def _normalize_pages(pages: Sequence[int], fallback_primary: int) -> tuple[int, 
     return unique or (max(1, fallback_primary),)
 
 
+def _normalize_inline_markers(text: str) -> str:
+    """Normalize common valid LLM citation variants into canonical `[[cN]]` markers.
+
+    Handles `[[C1]]`, `[[c1, c2]]`, `[[c1 c2]]`, `[c1]`, and `[c1, c2]` without touching
+    Markdown links (`[text](url)`), reference links (`[text][ref]`), or non-chunk brackets.
+    """
+
+    def _expand(match: re.Match[str]) -> str:
+        keys = _KEY_TOKEN_RE.findall(match.group(1))
+        return " ".join(f"[[{k.lower()}]]" for k in keys)
+
+    normalized = _DOUBLE_GROUPED_MARKER_RE.sub(_expand, text)
+    return _SINGLE_CITE_MARKER_RE.sub(_expand, normalized)
+
+
 def _metadata_matches_candidate(
     proposed: ProposedCitation,
     entry: CandidatePoolEntry,
 ) -> bool:
-    """Verify every emitted identifier and page number strictly against candidate pool chunk."""
+    """Verify every provided identifier and page number strictly against candidate pool chunk.
+
+    `document_id` and `chunk_id` are optional because the prompt identifies evidence blocks by
+    `id="cN"` rather than forcing LLMs to echo 36-char UUIDs. Whenever provided, they MUST match.
+    """
     chunk = entry.chunk
-    try:
-        prop_doc_id = UUID(proposed.document_id.strip())
-        prop_chunk_id = UUID(proposed.chunk_id.strip())
-    except (ValueError, AttributeError):
-        return False
-    if prop_doc_id != chunk.document_id or prop_chunk_id != chunk.chunk_id:
-        return False
+    if proposed.document_id is not None and proposed.document_id.strip():
+        try:
+            prop_doc_id = UUID(proposed.document_id.strip())
+        except (ValueError, AttributeError):
+            return False
+        if prop_doc_id != chunk.document_id:
+            return False
+    if proposed.chunk_id is not None and proposed.chunk_id.strip():
+        try:
+            prop_chunk_id = UUID(proposed.chunk_id.strip())
+        except (ValueError, AttributeError):
+            return False
+        if prop_chunk_id != chunk.chunk_id:
+            return False
     expected_primary = max(1, chunk.primary_page)
     if proposed.primary_page != expected_primary:
         return False
@@ -131,15 +160,16 @@ def verify_citations(
     rejects any proposed citation whose document_id, chunk_id, primary_page, or page_numbers[]
     does not match the exact candidate chunk.
     """
+    normalized_markdown = _normalize_inline_markers(content_markdown)
     if abstained:
-        return _strip_all_markers(content_markdown)
+        return _strip_all_markers(normalized_markdown)
 
     pool_by_key: dict[str, CandidatePoolEntry] = {e.citation_key: e for e in candidate_pool}
     rejected: list[str] = []
     blocked_keys: set[str] = set()
 
     for prop in proposed_citations:
-        key = prop.citation_key.strip()
+        key = prop.citation_key.strip().lower()
         entry = pool_by_key.get(key)
         if entry is None or not _metadata_matches_candidate(prop, entry):
             blocked_keys.add(key)
@@ -159,7 +189,7 @@ def verify_citations(
             valid_keys_used.append(key)
         return match.group(0)
 
-    cleaned = _clean_spacing_per_line(_INLINE_MARKER_RE.sub(_filter_marker, content_markdown))
+    cleaned = _clean_spacing_per_line(_INLINE_MARKER_RE.sub(_filter_marker, normalized_markdown))
     verified = tuple(
         _citation_from_entry(pool_by_key[key], max_excerpt_chars=max_excerpt_chars)
         for key in valid_keys_used

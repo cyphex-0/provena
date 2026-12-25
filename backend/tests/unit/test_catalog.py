@@ -273,3 +273,84 @@ async def test_verify_catalog_configured_key_success_matches_models() -> None:
     groq_result = next(r for r in report.provider_results if r.provider_id == "groq")
     assert groq_result.status == "ok"
     assert groq_result.missing_models == []
+
+
+@pytest.mark.unit
+async def test_verify_catalog_follows_gemini_pagination() -> None:
+    mod = _load_verify_module()
+    seen_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        page_token = request.url.params.get("pageToken")
+        if page_token is None:
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {"name": "models/gemini-3.5-flash-lite"},
+                        {"name": "models/gemini-3.1-flash-lite"},
+                        {"name": "models/gemini-3.8-flash"},
+                    ],
+                    "nextPageToken": "page-2-token",
+                },
+            )
+        assert page_token == "page-2-token"  # noqa: S105 — pagination cursor, not a secret
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"name": "models/gemini-embedding-001"},
+                    {"name": "models/gemini-embedding-2"},
+                ]
+            },
+        )
+
+    report = await mod.run_verification(
+        env={"SYSTEM_GEMINI_API_KEY": "AIzaFakePaginatedKey123456"},
+        catalog_path=PROVIDER_CATALOG_PATH,
+        pricing_path=PRICING_CATALOG_PATH,
+        strict=False,
+        transport=httpx.MockTransport(handler),
+    )
+    assert report.exit_code == 0
+    assert len(seen_urls) == 2
+    gem_result = next(r for r in report.provider_results if r.provider_id == "gemini")
+    assert gem_result.status == "ok"
+    assert gem_result.missing_models == []
+
+
+@pytest.mark.unit
+async def test_verify_catalog_openrouter_unions_embeddings_models() -> None:
+    mod = _load_verify_module()
+    provider_raw, _ = _load_raw_catalogs()
+    or_chat = [
+        {"id": m["model_id"]}
+        for m in provider_raw["models"]
+        if m["provider_id"] == "openrouter" and m["model_kind"] == "chat"
+    ]
+    or_embed = [
+        {"id": m["model_id"]}
+        for m in provider_raw["models"]
+        if m["provider_id"] == "openrouter" and m["model_kind"] == "embedding"
+    ]
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.endswith("/embeddings/models"):
+            return httpx.Response(200, json={"data": or_embed})
+        return httpx.Response(200, json={"data": or_chat})
+
+    report = await mod.run_verification(
+        env={"SYSTEM_OPENROUTER_API_KEY": "sk-or-v1-fake-test-key-123456"},
+        catalog_path=PROVIDER_CATALOG_PATH,
+        pricing_path=PRICING_CATALOG_PATH,
+        strict=False,
+        transport=httpx.MockTransport(handler),
+    )
+    assert report.exit_code == 0
+    assert seen_paths == ["/api/v1/models", "/api/v1/embeddings/models"]
+    or_result = next(r for r in report.provider_results if r.provider_id == "openrouter")
+    assert or_result.status == "ok"
+    assert or_result.missing_models == []

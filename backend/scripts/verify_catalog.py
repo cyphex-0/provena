@@ -39,6 +39,8 @@ if TYPE_CHECKING:
 
 CheckStatus = Literal["ok", "warn", "fail", "skip"]
 HTTP_OK = 200
+MAX_MODEL_LIST_PAGES = 10
+OPENROUTER_EMBEDDINGS_MODELS_PATH = "/embeddings/models"
 
 
 @dataclass(frozen=True)
@@ -100,27 +102,9 @@ def _extract_model_ids(payload: Any) -> set[str]:
 
 def _evaluate_models_response(
     provider_id: str,
-    response: httpx.Response,
+    returned: set[str],
     expected_models: list[str],
 ) -> ProviderCheckResult:
-    if response.status_code != HTTP_OK:
-        safe_body = redact_text(response.text[:300])
-        return ProviderCheckResult(
-            provider_id=provider_id,
-            status="fail",
-            message=(
-                f"{provider_id}: live check failed with HTTP {response.status_code} ({safe_body})."
-            ),
-        )
-    try:
-        payload = response.json()
-    except ValueError as exc:
-        return ProviderCheckResult(
-            provider_id=provider_id,
-            status="fail",
-            message=f"{provider_id}: invalid JSON response ({redact_text(str(exc))}).",
-        )
-    returned = _extract_model_ids(payload)
     missing = [mid for mid in expected_models if returned and mid not in returned]
     if missing:
         return ProviderCheckResult(
@@ -138,12 +122,60 @@ def _evaluate_models_response(
     )
 
 
-async def _probe_provider(
+async def _fetch_model_ids_paginated(
+    client: httpx.AsyncClient,
+    provider_id: str,
+    url: str,
+    headers: dict[str, str],
+) -> set[str] | ProviderCheckResult:
+    """Fetch model IDs from an endpoint, following Gemini-style nextPageToken pagination."""
+    found: set[str] = set()
+    page_token: str | None = None
+    seen_tokens: set[str] = set()
+
+    for _ in range(MAX_MODEL_LIST_PAGES):
+        request_url = (
+            str(httpx.URL(url).copy_merge_params({"pageToken": page_token}))
+            if page_token is not None
+            else url
+        )
+        response = await client.get(request_url, headers=headers)
+        if response.status_code != HTTP_OK:
+            safe_body = redact_text(response.text[:300])
+            return ProviderCheckResult(
+                provider_id=provider_id,
+                status="fail",
+                message=(
+                    f"{provider_id}: live check failed with HTTP {response.status_code} "
+                    f"({safe_body})."
+                ),
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            return ProviderCheckResult(
+                provider_id=provider_id,
+                status="fail",
+                message=f"{provider_id}: invalid JSON response ({redact_text(str(exc))}).",
+            )
+        found.update(_extract_model_ids(payload))
+        next_token = payload.get("nextPageToken") if isinstance(payload, dict) else None
+        if not isinstance(next_token, str) or not next_token or next_token in seen_tokens:
+            break
+        seen_tokens.add(next_token)
+        page_token = next_token
+
+    return found
+
+
+async def _probe_provider(  # noqa: PLR0913
     client: httpx.AsyncClient,
     provider: ProviderConfig,
     api_key: str,
     account_id: str | None,
     expected_models: list[str],
+    *,
+    extra_models_paths: Sequence[str] = (),
 ) -> ProviderCheckResult:
     if not provider.base_url or not provider.models_path:
         return ProviderCheckResult(
@@ -152,22 +184,31 @@ async def _probe_provider(
             message=f"{provider.id}: no live models endpoint configured in catalog.",
         )
 
-    path = provider.models_path
-    if "{account_id}" in path:
-        if not account_id:
-            return ProviderCheckResult(
-                provider_id=provider.id,
-                status="fail",
-                message=f"{provider.id}: missing required account ID env var.",
-            )
-        path = path.replace("{account_id}", account_id)
+    base_url = provider.base_url.rstrip("/")
+    paths = [provider.models_path, *extra_models_paths]
+    resolved_urls: list[str] = []
+    for raw_path in paths:
+        path = raw_path
+        if "{account_id}" in path:
+            if not account_id:
+                return ProviderCheckResult(
+                    provider_id=provider.id,
+                    status="fail",
+                    message=f"{provider.id}: missing required account ID env var.",
+                )
+            path = path.replace("{account_id}", account_id)
+        resolved_urls.append(base_url + "/" + path.lstrip("/"))
 
-    url = provider.base_url.rstrip("/") + "/" + path.lstrip("/")
     headers = _build_auth_headers(provider, api_key)
+    returned_ids: set[str] = set()
 
     with registered_secret(api_key):
         try:
-            response = await client.get(url, headers=headers)
+            for url in resolved_urls:
+                fetched = await _fetch_model_ids_paginated(client, provider.id, url, headers)
+                if isinstance(fetched, ProviderCheckResult):
+                    return fetched
+                returned_ids.update(fetched)
         except (httpx.HTTPError, ProvenaError) as exc:
             safe_err = redact_text(str(exc))
             return ProviderCheckResult(
@@ -175,7 +216,19 @@ async def _probe_provider(
                 status="fail",
                 message=f"{provider.id}: live check error ({safe_err}).",
             )
-        return _evaluate_models_response(provider.id, response, expected_models)
+        return _evaluate_models_response(provider.id, returned_ids, expected_models)
+
+
+def _extra_models_paths_for_provider(
+    provider: ProviderConfig,
+    catalog: Any,
+) -> tuple[str, ...]:
+    if provider.id == "openrouter" and any(
+        m.provider_id == provider.id and m.enabled and m.model_kind == "embedding"
+        for m in catalog.models
+    ):
+        return (OPENROUTER_EMBEDDINGS_MODELS_PATH,)
+    return ()
 
 
 async def run_verification(  # noqa: PLR0913
@@ -270,6 +323,7 @@ async def run_verification(  # noqa: PLR0913
                 api_key,
                 account_id or None,
                 models_by_provider.get(provider.id, []),
+                extra_models_paths=_extra_models_paths_for_provider(provider, catalog),
             )
             results.append(res)
             if res.status == "fail":

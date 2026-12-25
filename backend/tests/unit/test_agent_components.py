@@ -688,6 +688,62 @@ def test_citation_verifier_strips_phantoms_and_mismatched_metadata() -> None:
     assert "[[c99]]" not in abstain_res.cleaned_markdown
 
 
+def test_citation_verifier_accepts_omitted_uuids_and_normalizes_llm_variants() -> None:
+    from provena.agent.synthesizer import SYNTHESIS_JSON_SCHEMA, SYNTHESIS_SYSTEM_PROMPT  # noqa: PLC0415
+
+    assert set(SYNTHESIS_JSON_SCHEMA["properties"]["citations"]["items"]["required"]) == {
+        "citation_key",
+        "primary_page",
+        "page_numbers",
+    }
+    assert "[[c2]]" in SYNTHESIS_SYSTEM_PROMPT
+
+    ch1 = _chunk(filename="Policy.pdf", page=1, page_numbers=(1,), content="Clause 1.")
+    ch2 = _chunk(filename="Circular.pdf", page=2, page_numbers=(2, 3), content="Clause 2.")
+    pool = build_candidate_pool([ch1, ch2])
+
+    proposed_no_uuids = (
+        ProposedCitation(citation_key="c1", primary_page=1, page_numbers=(1,)),
+        ProposedCitation(citation_key="c2", primary_page=2, page_numbers=(2, 3)),
+    )
+    raw_md = (
+        "Upper [[C1]], single [c1], grouped [[c1, c2]], spaced [[c1 c2]], "
+        "single-grouped [c1, c2], phantom [c99], mixed [[c1, c99]], "
+        "link [Circular](https://example.com) and [note]."
+    )
+    res = verify_citations(raw_md, pool, proposed_citations=proposed_no_uuids, abstained=False)
+
+    assert [c.citation_key for c in res.verified_citations] == ["c1", "c2"]
+    assert res.verified_citations[0].document_id == ch1.document_id
+    assert res.verified_citations[0].chunk_id == ch1.chunk_id
+    assert res.verified_citations[1].document_id == ch2.document_id
+    assert res.verified_citations[1].page_numbers == (2, 3)
+    assert "[[c1]]" in res.cleaned_markdown
+    assert "[[c2]]" in res.cleaned_markdown
+    assert "[c99]" not in res.cleaned_markdown
+    assert "[[c99]]" not in res.cleaned_markdown
+    assert "[Circular](https://example.com)" in res.cleaned_markdown
+    assert "[note]" in res.cleaned_markdown
+    assert "c99" in res.stripped_markers
+
+    # Non-UUID garbage supplied explicitly must still be rejected.
+    bad_id = verify_citations(
+        "Claim [[c1]].",
+        pool,
+        proposed_citations=(
+            ProposedCitation(
+                citation_key="c1",
+                document_id="Policy.pdf",
+                chunk_id="c1",
+                primary_page=1,
+                page_numbers=(1,),
+            ),
+        ),
+    )
+    assert bad_id.verified_citations == ()
+    assert "c1" in bad_id.rejected_citations
+
+
 async def test_decision_trace_scrubs_secrets_forwards_sink_and_matches_sse_schema() -> None:
     secret = "sk-or-v1-supersecretvalue1234567890"  # noqa: S105 — synthetic test secret
     register_secret(secret)

@@ -274,3 +274,63 @@ async def test_s3_storage_delete_prefix_paginates_and_fails_loudly_on_errors() -
     fake.delete_batch_errors = [{"Key": "workspaces/ws-2/fail.pdf", "Code": "AccessDenied"}]
     with pytest.raises(RuntimeError, match="delete_prefix failed"):
         await storage.delete_prefix("workspaces/ws-2/")
+
+
+@pytest.mark.unit
+async def test_s3_storage_delete_prefix_falls_back_to_single_delete_on_supabase_error() -> None:
+    class _SupabaseFakeS3Client(_FakeS3Client):
+        def __init__(self, error_code: str, message: str) -> None:
+            super().__init__()
+            self._error_code = error_code
+            self._message = message
+
+        def delete_objects(self, **kwargs: Any) -> dict[str, Any]:
+            self.delete_batch_calls.append(kwargs)
+            raise ClientError(
+                {"Error": {"Code": self._error_code, "Message": self._message}},
+                "DeleteObjects",
+            )
+
+    fake = _SupabaseFakeS3Client("InvalidRequest", "must have required property 'Body'")
+    storage = S3ObjectStorage(
+        endpoint_url="https://example.storage.supabase.co/storage/v1/s3",
+        bucket="provena-assets",
+        region="ap-southeast-1",
+        access_key_id="ak-test",
+        secret_access_key="sk-test",  # noqa: S106
+        client=fake,
+    )
+    for name in ("a.pdf", "b.pdf", "c.pdf"):
+        await storage.put_stream(
+            f"workspaces/ws-1/{name}", BytesIO(b"x"), content_type="application/pdf"
+        )
+    await storage.put_stream(
+        "workspaces/ws-10/keep.pdf", BytesIO(b"k"), content_type="application/pdf"
+    )
+
+    with patch("provena.storage.s3.logger.warning") as warn_mock:
+        deleted = await storage.delete_prefix("workspaces/ws-1/")
+
+    assert deleted == 3
+    # Batch tried once, then switched to single delete_object for all 3 keys across 2 pages.
+    assert len(fake.delete_batch_calls) == 1
+    assert len(fake.delete_calls) == 3
+    warn_mock.assert_called_once()
+    assert not any(k.startswith("workspaces/ws-1/") for k in fake.objects)
+    assert "workspaces/ws-10/keep.pdf" in fake.objects
+
+    # Unrelated ClientError codes must still propagate loudly.
+    denied = _SupabaseFakeS3Client("AccessDenied", "Forbidden")
+    denied_storage = S3ObjectStorage(
+        endpoint_url="https://example.storage.supabase.co/storage/v1/s3",
+        bucket="provena-assets",
+        region="ap-southeast-1",
+        access_key_id="ak-test",
+        secret_access_key="sk-test",  # noqa: S106
+        client=denied,
+    )
+    await denied_storage.put_stream(
+        "workspaces/ws-2/file.pdf", BytesIO(b"x"), content_type="application/pdf"
+    )
+    with pytest.raises(ClientError):
+        await denied_storage.delete_prefix("workspaces/ws-2/")

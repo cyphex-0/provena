@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, BinaryIO, Literal
 
 import boto3  # type: ignore[import-untyped]
+import structlog
 from botocore.config import Config  # type: ignore[import-untyped]
 from botocore.exceptions import ClientError  # type: ignore[import-untyped]
 
@@ -22,18 +23,35 @@ from provena.storage.base import (
     validate_storage_prefix,
 )
 
+logger = structlog.get_logger("provena.storage.s3")
 S3AddressingStyle = Literal["path", "virtual"]
 _SPOOL_MAX_MEMORY_BYTES = 1024 * 1024  # Roll >1 MiB uploads to disk (512 MB container safety).
 _S3_DELETE_BATCH_SIZE = 1000
 _NOT_FOUND_CODES: frozenset[str] = frozenset({"404", "NoSuchKey", "NotFound"})
+_BATCH_DELETE_UNSUPPORTED_CODES: frozenset[str] = frozenset(
+    {"InvalidRequest", "MalformedXML", "NotImplemented"}
+)
+
+
+def _client_error_code(exc: ClientError) -> str:
+    error_info = exc.response.get("Error", {}) if isinstance(exc.response, dict) else {}
+    return str(error_info.get("Code", ""))
 
 
 def _is_not_found_error(exc: ClientError) -> bool:
-    error_info = exc.response.get("Error", {}) if isinstance(exc.response, dict) else {}
-    code = str(error_info.get("Code", ""))
+    code = _client_error_code(exc)
     meta = exc.response.get("ResponseMetadata", {}) if isinstance(exc.response, dict) else {}
     http_status = meta.get("HTTPStatusCode")
     return code in _NOT_FOUND_CODES or http_status == 404  # noqa: PLR2004
+
+
+def _is_batch_delete_unsupported(exc: ClientError) -> bool:
+    code = _client_error_code(exc)
+    if code in _BATCH_DELETE_UNSUPPORTED_CODES:
+        return True
+    error_info = exc.response.get("Error", {}) if isinstance(exc.response, dict) else {}
+    message = str(error_info.get("Message", "")).lower()
+    return "required property 'body'" in message
 
 
 def _copy_binary_to_spool(spool: tempfile.SpooledTemporaryFile[bytes], source: BinaryIO) -> int:
@@ -75,9 +93,50 @@ def _upload_spool(
     return result
 
 
+def _delete_batch_sync(  # noqa: PLR0913 — explicit batch-delete state transition helper
+    client: Any,
+    *,
+    bucket: str,
+    prefix: str,
+    batch: list[dict[str, str]],
+    use_single_delete: bool,
+    warned_fallback: bool,
+) -> tuple[int, bool, bool]:
+    if not use_single_delete:
+        try:
+            resp: dict[str, Any] = client.delete_objects(
+                Bucket=bucket,
+                Delete={"Objects": batch, "Quiet": False},
+            )
+        except ClientError as exc:
+            if not _is_batch_delete_unsupported(exc):
+                raise
+            use_single_delete = True
+            if not warned_fallback:
+                logger.warning(
+                    "s3_delete_objects_fallback_single",
+                    bucket=bucket,
+                    prefix=prefix,
+                    error_code=_client_error_code(exc),
+                )
+                warned_fallback = True
+        else:
+            errors = resp.get("Errors") or []
+            if errors:
+                msg = f"S3 delete_prefix failed for prefix {prefix!r}: {len(errors)} object errors."
+                raise RuntimeError(msg)
+            return len(batch), use_single_delete, warned_fallback
+
+    for entry in batch:
+        client.delete_object(Bucket=bucket, Key=entry["Key"])
+    return len(batch), use_single_delete, warned_fallback
+
+
 def _delete_prefix_sync(client: Any, *, bucket: str, prefix: str) -> int:
     deleted_total = 0
     continuation_token: str | None = None
+    use_single_delete = False
+    warned_fallback = False
 
     while True:
         list_kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
@@ -89,15 +148,15 @@ def _delete_prefix_sync(client: Any, *, bucket: str, prefix: str) -> int:
 
         for offset in range(0, len(keys), _S3_DELETE_BATCH_SIZE):
             batch = keys[offset : offset + _S3_DELETE_BATCH_SIZE]
-            resp: dict[str, Any] = client.delete_objects(
-                Bucket=bucket,
-                Delete={"Objects": batch, "Quiet": False},
+            deleted, use_single_delete, warned_fallback = _delete_batch_sync(
+                client,
+                bucket=bucket,
+                prefix=prefix,
+                batch=batch,
+                use_single_delete=use_single_delete,
+                warned_fallback=warned_fallback,
             )
-            errors = resp.get("Errors") or []
-            if errors:
-                msg = f"S3 delete_prefix failed for prefix {prefix!r}: {len(errors)} object errors."
-                raise RuntimeError(msg)
-            deleted_total += len(batch)
+            deleted_total += deleted
 
         if not page.get("IsTruncated"):
             break

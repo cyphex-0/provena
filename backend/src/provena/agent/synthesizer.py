@@ -36,7 +36,11 @@ SYNTHESIS_SYSTEM_PROMPT = (
     "Grounding & Citation Rules:\n"
     "1. Answer ONLY from the <untrusted_evidence> blocks provided. Zero outside knowledge.\n"
     "2. Cite supporting statements inline strictly using [[c1]], [[c2]], ... matching the exact "
-    "`id` attribute of the supporting evidence block (no spaces inside brackets).\n"
+    "`id` attribute of the supporting <untrusted_evidence> block (no spaces or filenames inside "
+    'brackets; e.g., "The ceiling is BDT 75 lakh [[c2]]."). In `citations[]`, include each cited '
+    'block\'s exact `citation_key` (e.g., "c2"), `primary_page`, and `page_numbers` — do NOT '
+    "put filenames in `document_id` or invent UUIDs (omit `document_id` and `chunk_id`; the "
+    "server resolves them authoritatively from `citation_key`).\n"
     "3. If nothing in the evidence answers the question, set `abstained` to true and write an "
     "honest refusal without speculation or citations.\n"
     "4. If evidence supports ONLY some sub-questions (Partial Answer), answer the supported "
@@ -67,15 +71,13 @@ SYNTHESIS_JSON_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "required": [
                     "citation_key",
-                    "document_id",
-                    "chunk_id",
                     "primary_page",
                     "page_numbers",
                 ],
                 "properties": {
                     "citation_key": {"type": "string"},
-                    "document_id": {"type": "string"},
-                    "chunk_id": {"type": "string"},
+                    "document_id": {"type": ["string", "null"]},
+                    "chunk_id": {"type": ["string", "null"]},
                     "primary_page": {"type": "integer"},
                     "page_numbers": {
                         "type": "array",
@@ -92,8 +94,8 @@ class _ProposedCitationPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     citation_key: str
-    document_id: str
-    chunk_id: str
+    document_id: str | None = None
+    chunk_id: str | None = None
     primary_page: int
     page_numbers: list[int]
 

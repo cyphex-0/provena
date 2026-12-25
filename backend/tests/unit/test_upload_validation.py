@@ -115,6 +115,56 @@ class TestSafeObjectHeaders:
         assert '"' not in ascii_part
 
 
+class TestVerifyStoredObjectHeaders:
+    def test_missing_content_disposition_allowed_when_content_type_valid(self) -> None:
+        from provena.api.v1.documents import _verify_stored_object_headers  # noqa: PLC0415
+        from provena.storage.base import ObjectMetadata  # noqa: PLC0415
+
+        expected = build_safe_object_headers("report.pdf", "digital")
+        meta_none = ObjectMetadata(
+            key="workspaces/ws/documents/doc/report.pdf",
+            size_bytes=128,
+            content_type=expected["Content-Type"],
+            content_disposition=None,
+        )
+        _verify_stored_object_headers(meta_none, expected)
+
+        meta_empty = ObjectMetadata(
+            key="workspaces/ws/documents/doc/report.pdf",
+            size_bytes=128,
+            content_type=expected["Content-Type"],
+            content_disposition="   ",
+        )
+        _verify_stored_object_headers(meta_empty, expected)
+
+    def test_unsafe_content_disposition_or_bad_content_type_rejected_422(self) -> None:
+        from provena.api.v1.documents import _verify_stored_object_headers  # noqa: PLC0415
+        from provena.core.errors import ProvenaValidationError  # noqa: PLC0415
+        from provena.storage.base import ObjectMetadata  # noqa: PLC0415
+
+        md_expected = build_safe_object_headers("notes.md", "markdown")
+        bad_inline = ObjectMetadata(
+            key="workspaces/ws/documents/doc/notes.md",
+            size_bytes=64,
+            content_type=md_expected["Content-Type"],
+            content_disposition="inline; filename=x.html",
+        )
+        with pytest.raises(ProvenaValidationError) as exc_cd:
+            _verify_stored_object_headers(bad_inline, md_expected)
+        assert exc_cd.value.status_code == 422
+
+        pdf_expected = build_safe_object_headers("report.pdf", "digital")
+        bad_ct = ObjectMetadata(
+            key="workspaces/ws/documents/doc/report.pdf",
+            size_bytes=64,
+            content_type="text/html",
+            content_disposition=None,
+        )
+        with pytest.raises(ProvenaValidationError) as exc_ct:
+            _verify_stored_object_headers(bad_ct, pdf_expected)
+        assert exc_ct.value.status_code == 422
+
+
 class TestExtensionAndMagicBytes:
     def test_allows_valid_pdf_png_jpg_webp_md_txt_csv(self) -> None:
         assert validate_extension_and_magic_bytes("a.pdf", MINIMAL_VALID_PDF)[0] == "digital"

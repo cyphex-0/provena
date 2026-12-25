@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+import structlog
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -410,6 +411,9 @@ async def _resolve_supersedes_target(
     return found
 
 
+logger = structlog.get_logger("provena.documents")
+
+
 def _verify_stored_object_headers(meta: ObjectMetadata, expected_headers: dict[str, str]) -> None:
     expected_ct = expected_headers["Content-Type"].strip().lower()
     if meta.content_type is None or meta.content_type.strip().lower() != expected_ct:
@@ -419,9 +423,17 @@ def _verify_stored_object_headers(meta: ObjectMetadata, expected_headers: dict[s
     expected_mode = (
         expected_headers["Content-Disposition"].split(";", maxsplit=1)[0].strip().lower()
     )
-    if meta.content_disposition is None:
-        msg = "Uploaded object is missing required Content-Disposition metadata."
-        raise ProvenaValidationError(msg)
+    if meta.content_disposition is None or not meta.content_disposition.strip():
+        # Some S3-compatible backends (e.g., Supabase Storage S3) accept Content-Disposition
+        # on presigned PUT yet omit it from head_object responses. Content-Type, byte size,
+        # SHA-256, and magic bytes are still strictly enforced, and downloads enforce safe
+        # Content-Disposition via ResponseContentDisposition / fetch+Blob fallback.
+        logger.warning(
+            "s3_head_missing_content_disposition",
+            storage_key=meta.key,
+            expected_mode=expected_mode,
+        )
+        return
     actual_mode = meta.content_disposition.split(";", maxsplit=1)[0].strip().lower()
     if actual_mode != expected_mode:
         msg = "Uploaded object Content-Disposition metadata does not match required safe policy."
