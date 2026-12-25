@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod-config";
 
 /** Canonical hyphenated UUID regex matching `contracts/sse-events.schema.json`. */
 export const UUID_PATTERN =

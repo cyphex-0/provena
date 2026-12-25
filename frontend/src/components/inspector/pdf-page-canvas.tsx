@@ -617,6 +617,9 @@ export function PdfPageCanvas({
         onPointerDown={handleImagePointerDown}
         onPointerMove={handleImagePointerMove}
         onPointerUp={handleImagePointerEnd}
+        role="region"
+        aria-label="Original document preview"
+        tabIndex={0}
         onPointerCancel={handleImagePointerEnd}
         onPointerLeave={handleImagePointerEnd}
         className={cn(

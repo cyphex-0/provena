@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -82,6 +83,47 @@ export interface WorkbenchShellContextValue {
 
 const WorkbenchShellContext = createContext<WorkbenchShellContextValue | null>(null);
 
+let offlineEventOverride: boolean | null = null;
+let offlineListenerCount = 0;
+
+function subscribeOnlineStatus(callback: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  offlineListenerCount += 1;
+  const handleOnline = () => {
+    offlineEventOverride = false;
+    callback();
+  };
+  const handleOffline = () => {
+    offlineEventOverride = true;
+    callback();
+  };
+  window.addEventListener("online", handleOnline);
+  window.addEventListener("offline", handleOffline);
+  return () => {
+    window.removeEventListener("online", handleOnline);
+    window.removeEventListener("offline", handleOffline);
+    offlineListenerCount = Math.max(0, offlineListenerCount - 1);
+    if (offlineListenerCount === 0) {
+      offlineEventOverride = null;
+    }
+  };
+}
+
+function getIsOfflineSnapshot(): boolean {
+  if (offlineEventOverride !== null) {
+    return offlineEventOverride;
+  }
+  return typeof navigator !== "undefined" && typeof navigator.onLine === "boolean"
+    ? !navigator.onLine
+    : false;
+}
+
+function getIsOfflineServerSnapshot(): boolean {
+  return false;
+}
+
 export function useWorkbenchShell(): WorkbenchShellContextValue {
   const ctx = use(WorkbenchShellContext);
   if (!ctx) {
@@ -124,9 +166,13 @@ export function WorkbenchShellProvider({
   const [isResettingSession, setIsResettingSession] = useState(false);
   const resettingRef = useRef(false);
 
-  const [isOffline, setIsOffline] = useState<boolean>(() =>
-    typeof navigator !== "undefined" ? !navigator.onLine : false,
+  const browserIsOffline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getIsOfflineSnapshot,
+    getIsOfflineServerSnapshot,
   );
+  const [manualOnlineOverride, setManualOnlineOverride] = useState(false);
+  const isOffline = browserIsOffline && !manualOnlineOverride;
   const [slowWaitState, setSlowWaitState] = useState<{ isSlow: boolean; elapsedSec: number }>({
     isSlow: false,
     elapsedSec: 0,
@@ -134,18 +180,12 @@ export function WorkbenchShellProvider({
   const waitStartedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
+    if (!browserIsOffline) {
+      const id = window.setTimeout(() => setManualOnlineOverride(false), 0);
+      return () => window.clearTimeout(id);
     }
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }, []);
+    return undefined;
+  }, [browserIsOffline]);
 
   // Keep UI selections strictly tied to the active session across tabs and resets.
   useEffect(() => {
@@ -350,7 +390,7 @@ export function WorkbenchShellProvider({
 
   const retryConnection = useCallback(() => {
     if (typeof navigator !== "undefined" && navigator.onLine) {
-      setIsOffline(false);
+      setManualOnlineOverride(true);
     }
     if (!requiresReLogin && !bootstrapQuery.isSuccess) {
       void bootstrapQuery.refetch();

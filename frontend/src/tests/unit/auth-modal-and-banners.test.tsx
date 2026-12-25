@@ -205,7 +205,7 @@ describe("AuthModal, PrivacyBanner & ConnectionBanner", () => {
       screen.getByText("Switch to BYOK in Provider Settings for private API keys."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse privacy notice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide privacy notice" }));
     const chip = screen.getByRole("button", { name: "Show privacy notice" });
     expect(chip).toBeInTheDocument();
     expect(chip).toHaveTextContent("Privacy notice");

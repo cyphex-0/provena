@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod-config";
 
 /** Exact column order enforced by `backend/src/provena/evaluation/dataset_service.py`. */
 export const EVAL_CSV_COLUMNS = [

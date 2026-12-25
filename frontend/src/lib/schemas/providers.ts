@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod-config";
 
 export const ProviderRoleSchema = z.enum([
   "vision_parser",

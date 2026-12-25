@@ -235,11 +235,7 @@ export function WorkspaceSwitcher({
   const triggerButton = (
     <button
       type="button"
-      aria-label={
-        active
-          ? `Switch workspace, current: ${active.name} (${formatDocCount(active.document_count)})`
-          : "Switch workspace"
-      }
+      aria-label={collapsed ? "Switch workspace" : undefined}
       className={cn(
         "border-surface-rail-border bg-surface-rail-accent/55 hover:bg-surface-rail-accent text-surface-rail-foreground focus-visible:ring-ring flex w-full cursor-pointer items-center rounded-lg border transition-colors duration-150 ease-[var(--ease-out-expo)] outline-none focus-visible:ring-2",
         collapsed
@@ -251,6 +247,7 @@ export function WorkspaceSwitcher({
         <FolderGit2 className="size-4 shrink-0" aria-hidden="true" />
       ) : (
         <>
+          <span className="sr-only">Switch workspace: </span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm leading-snug font-medium">
               {active ? active.name : "Select workspace"}

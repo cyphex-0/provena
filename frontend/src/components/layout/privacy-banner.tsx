@@ -81,7 +81,7 @@ export function PrivacyBanner() {
             type="button"
             onClick={() => setCollapsed(true)}
             aria-expanded={true}
-            aria-label="Collapse privacy notice"
+            aria-label="Hide privacy notice"
             className="border-border bg-card text-muted-foreground hover:text-foreground hover:border-border-strong focus-visible:ring-ring inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2"
           >
             Hide
