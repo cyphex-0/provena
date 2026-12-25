@@ -15,10 +15,12 @@ export type EvalRunQueuedResponse = components["schemas"]["EvalRunQueuedResponse
 export type EvalRunResumeResponse = components["schemas"]["EvalRunResumeResponse"];
 export type EvalRunCancelResponse = components["schemas"]["EvalRunCancelResponse"];
 export type EvalRunListResponse = components["schemas"]["EvalRunListResponse"];
+export type EvalRunSummary = components["schemas"]["EvalRunSummary"];
 export type EvalRunDetailQuery = paths["/api/v1/eval/runs/{run_id}"]["get"]["parameters"]["query"];
 export type EvalRunDetailResponse = components["schemas"]["EvalRunDetailResponse"];
 export type EvalCompareQuery = paths["/api/v1/eval/compare"]["get"]["parameters"]["query"];
 export type EvalCompareResponse = components["schemas"]["EvalCompareResponse"];
+export type EvalCompareDeltasResponse = components["schemas"]["EvalCompareDeltasResponse"];
 export type EvalResultPatchRequest = components["schemas"]["EvalResultPatchRequest"];
 export type EvalResultItem = components["schemas"]["EvalResultItem"];
 
