@@ -1,11 +1,25 @@
+import { Suspense } from "react";
+
+import { DocumentsLibrary } from "@/components/documents/documents-library";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function DocumentsLibraryFallback() {
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-8">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-4 w-72" />
+      </div>
+      <Skeleton className="h-28 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
+
 export default function DocumentsPage() {
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-foreground text-xl font-semibold tracking-tight">Document Library</h1>
-      <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
-        Upload queue, processing progress, and workspace document management connect here in the
-        next phase.
-      </p>
-    </div>
+    <Suspense fallback={<DocumentsLibraryFallback />}>
+      <DocumentsLibrary />
+    </Suspense>
   );
 }
