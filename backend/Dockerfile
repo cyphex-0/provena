@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM python:3.12-slim-bookworm AS builder
+FROM python:3.15-slim-bookworm AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /bin/uv
 
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 
 # Minimal WeasyPrint 70.0 libs (Pango/HarfBuzz/Cairo), Noto Sans Bengali (bundled in Debian fonts-noto-core), explicit Latin sans/mono fallback, TLS certs
 RUN apt-get update && apt-get install -y --no-install-recommends \
