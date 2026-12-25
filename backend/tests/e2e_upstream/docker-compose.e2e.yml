@@ -6,7 +6,9 @@
 
 services:
   mock-upstream:
-    image: provena-backend
+    # mock_server.py is stdlib-only; match backend/Dockerfile base image so clean
+    # runners never try to pull a nonexistent local-only "provena-backend" image.
+    image: python:3.12-slim-bookworm
     restart: "no"
     entrypoint: ["python", "/e2e/mock_server.py"]
     ports:

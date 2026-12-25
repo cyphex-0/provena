@@ -19,6 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  UV_VERSION: "0.14.0"
+  PYTHON_VERSION: "3.12"
   NODE_VERSION: "24"
 
 jobs:
@@ -101,6 +103,18 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
+
+      - name: Set up uv and Python (for live fixture generator)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies for fixture generator (locked)
+        working-directory: backend
+        run: uv sync --frozen --no-dev
 
       - name: Run Playwright live E2E specs
         working-directory: frontend
