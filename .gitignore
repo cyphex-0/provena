@@ -1,6 +1,13 @@
 # Environment variables & local secrets
 .env
 .env.*
+.env.local
+.env.*.local
+.env.docker
+.env.render
+.env.vercel
+!.env.example
+!**/.env.example
 !.env.*.example
 
 # BYOK secrets, keys & local credentials
