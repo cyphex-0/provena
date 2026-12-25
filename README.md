@@ -5,6 +5,7 @@
 [![E2E Live](https://github.com/cyphex-0/provena/actions/workflows/e2e-live.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/e2e-live.yml)
 [![Release](https://github.com/cyphex-0/provena/actions/workflows/release.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/release.yml)
 [![Maintenance](https://github.com/cyphex-0/provena/actions/workflows/maintenance.yml/badge.svg)](https://github.com/cyphex-0/provena/actions/workflows/maintenance.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-provena--cyphex.vercel.app-0F766E?logo=vercel&logoColor=white)](https://provena-cyphex.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
 
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
@@ -12,6 +13,8 @@
 ![PostgreSQL 17 + pgvector 0.8.7](https://img.shields.io/badge/PostgreSQL_17-pgvector_0.8.7-4169E1?logo=postgresql&logoColor=white)
 ![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-000000?logo=nextdotjs&logoColor=white)
 ![Node 24.x](https://img.shields.io/badge/Node-24.x-339933?logo=nodedotjs&logoColor=white)
+
+> **Live Demo:** [https://provena-cyphex.vercel.app](https://provena-cyphex.vercel.app) *(the Render Free API tier may take ~50s to wake on the first request)*
 
 Provena is a full-stack, provider-agnostic document intelligence and multi-document cross-checking platform for digital, scanned, and bilingual English/Bengali PDFs. It pairs grounded evidence citations (`[[cN]]`), Bring-Your-Own-Key (BYOK) multi-provider routing with automatic failover, and a resumable A/B evaluation harness measuring retrieval recall, faithfulness, correctness, abstention accuracy, latency, and cost.
 

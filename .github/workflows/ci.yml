@@ -338,8 +338,10 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
 
       - name: Install Playwright Chromium and OS dependencies
+        env:
+          CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: |
-          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+          if [ "${CACHE_HIT}" = "true" ]; then
             npx playwright install-deps chromium
           else
             npx playwright install --with-deps chromium

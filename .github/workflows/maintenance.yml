@@ -98,6 +98,9 @@ jobs:
         run: |
           if [ "${DRY_RUN}" = "true" ]; then
             uv run --frozen --no-dev python -m provena.auth.retention --dry-run --prune-expired-demo-buckets
-          else
+          elif [ "${DRY_RUN}" = "false" ]; then
             uv run --frozen --no-dev python -m provena.auth.retention --prune-expired-demo-buckets
+          else
+            echo "::error::Unexpected DRY_RUN value: ${DRY_RUN}" >&2
+            exit 1
           fi

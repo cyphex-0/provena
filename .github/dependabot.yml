@@ -4,6 +4,7 @@ updates:
   # Backend Python dependencies (uv.lock)
   - package-ecosystem: "uv"
     directory: "/backend"
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: "weekly"
       day: "monday"
@@ -11,7 +12,7 @@ updates:
       timezone: "UTC"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "chore(deps)"
+      prefix: "chore"
       include: "scope"
     labels:
       - "dependencies"
@@ -25,6 +26,7 @@ updates:
   # Frontend npm dependencies (package-lock.json)
   # - pdfjs-dist is ignored because react-pdf pins an exact pdfjs-dist version
   #   verified by frontend/scripts/sync-pdf-worker.mjs; bump them together with react-pdf.
+  # - react-pdf major updates are ignored so solo major bumps cannot break pdf.worker.min.mjs parity.
   # - @types/node major updates are ignored to stay aligned with Node 24.x runtime.
   # - typescript major updates are ignored to stay on TypeScript 5.x (avoid 5.x -> 7.x break).
   - package-ecosystem: "npm"
@@ -36,13 +38,16 @@ updates:
       timezone: "UTC"
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "chore(deps)"
+      prefix: "chore"
       include: "scope"
     labels:
       - "dependencies"
       - "frontend"
     ignore:
       - dependency-name: "pdfjs-dist"
+      - dependency-name: "react-pdf"
+        update-types:
+          - "version-update:semver-major"
       - dependency-name: "@types/node"
         update-types:
           - "version-update:semver-major"
@@ -56,7 +61,8 @@ updates:
           - "patch"
 
   # Backend Docker base image & uv binary stage
-  # Keep python pinned on 3.12-slim-bookworm to match backend/.python-version and ci.yml.
+  # - Keep python pinned on 3.12-slim-bookworm to match backend/.python-version and ci.yml.
+  # - Keep ghcr.io/astral-sh/uv pinned on 0.14.x to match uv_build>=0.14.0,<0.15.0 and UV_VERSION.
   - package-ecosystem: "docker"
     directory: "/backend"
     schedule:
@@ -72,6 +78,10 @@ updates:
       - "docker"
     ignore:
       - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "ghcr.io/astral-sh/uv"
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
