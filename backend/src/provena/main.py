@@ -44,6 +44,7 @@ _CORS_ALLOW_METHODS: tuple[str, ...] = ("GET", "POST", "PUT", "PATCH", "DELETE",
 _CORS_ALLOW_HEADERS: tuple[str, ...] = (
     "Authorization",
     "Content-Type",
+    "Range",
     "X-Request-ID",
     "X-Internal-Wakeup-Token",
 )
@@ -51,6 +52,9 @@ _CORS_EXPOSE_HEADERS: tuple[str, ...] = (
     "X-Request-ID",
     "Retry-After",
     "Content-Disposition",
+    "Accept-Ranges",
+    "Content-Length",
+    "Content-Range",
 )
 
 

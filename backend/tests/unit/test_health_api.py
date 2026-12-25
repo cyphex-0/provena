@@ -107,6 +107,62 @@ async def test_cors_preflight_allows_required_headers_and_rejects_foreign_origin
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("auth_transport", ["cookie", "bearer"])
+async def test_cors_range_preflight_and_exposed_headers(auth_transport: str) -> None:
+    settings = _unreachable_db_settings(
+        AUTH_TRANSPORT=auth_transport,
+        COOKIE_SECURE=(auth_transport == "cookie"),
+    )
+    app = create_app(settings=settings)
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client,
+    ):
+        range_preflight = await client.options(
+            "/api/v1/documents/00000000-0000-0000-0000-000000000001/original",
+            headers={
+                "Origin": "https://provena.example.com",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "Range",
+            },
+        )
+        assert range_preflight.status_code == 200
+        assert range_preflight.headers["access-control-allow-origin"] == (
+            "https://provena.example.com"
+        )
+        if auth_transport == "cookie":
+            assert range_preflight.headers.get("access-control-allow-credentials") == "true"
+        else:
+            assert range_preflight.headers.get("access-control-allow-credentials") != "true"
+        allowed_hdrs = {
+            h.strip().lower()
+            for h in range_preflight.headers.get("access-control-allow-headers", "").split(",")
+        }
+        assert "range" in allowed_hdrs
+
+        get_resp = await client.get(
+            "/api/v1/health",
+            headers={"Origin": "https://provena.example.com"},
+        )
+        exposed = {
+            h.strip().lower()
+            for h in get_resp.headers.get("access-control-expose-headers", "").split(",")
+        }
+        assert {
+            "x-request-id",
+            "retry-after",
+            "content-disposition",
+            "accept-ranges",
+            "content-length",
+            "content-range",
+        }.issubset(exposed)
+
+
+@pytest.mark.unit
 async def test_ready_returns_503_without_leaking_secrets_when_db_unreachable() -> None:
     settings = _unreachable_db_settings()
     app = create_app(settings=settings)
