@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, or_, select
 from provena.api.deps import CsrfCheckDep, DbSessionDep, PrincipalDep, StorageDep
 from provena.auth.dependencies import get_workspace_for_mutation
 from provena.core.errors import NotFoundError, ProvenaValidationError
+from provena.db.models.chat import Conversation
 from provena.db.models.document import Document
 from provena.db.models.workspace import Workspace
 
@@ -212,6 +213,10 @@ async def delete_workspace(
     await storage.delete_prefix(f"workspaces/{target_id}/")
 
     async with db.begin():
+        # Delete conversations first to break PostgreSQL's diamond-FK cascade collision
+        # between conversations->messages->message_citations (CASCADE) and
+        # documents/chunks->message_citations (SET NULL).
+        await db.execute(delete(Conversation).where(Conversation.workspace_id == target_id))
         result = await db.execute(
             delete(Workspace).where(Workspace.id == target_id, Workspace.is_demo.is_(False))
         )

@@ -568,4 +568,12 @@ class AuthService:
                 await storage.delete_prefix(f"workspaces/{ws_id}/")
 
         async with session.begin():
+            if principal.is_anonymous:
+                # Delete conversations first to break PostgreSQL's diamond-FK cascade collision
+                # on anonymous user_sessions -> workspaces -> message_citations.
+                await session.execute(
+                    delete(Conversation).where(
+                        Conversation.owner_session_id == principal.session_id
+                    )
+                )
             await session.execute(delete(UserSession).where(UserSession.id == principal.session_id))

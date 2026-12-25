@@ -16,8 +16,8 @@ from provena.auth.dependencies import SESSION_COOKIE_NAME
 from provena.auth.service import AuthService
 from provena.core.config import Settings
 from provena.core.security import build_password_hasher
-from provena.db.models.chat import Conversation
-from provena.db.models.document import Document
+from provena.db.models.chat import Conversation, Message, MessageCitation
+from provena.db.models.document import Document, DocumentChunk
 from provena.db.models.identity import User, UserSession
 from provena.db.models.provider import FallbackPriority, RoutingConfig
 from provena.db.models.workspace import Workspace
@@ -688,5 +688,120 @@ async def test_anonymous_logout_cleans_workspace_storage_files(
             assert (
                 await client.get("/api/v1/auth/me", headers=_auth_headers("bearer", tok))
             ).status_code == 401
+    finally:
+        await _cleanup_all(db_engine)
+
+
+async def _seed_cited_workspace_fixture(
+    factory: Any,
+    *,
+    workspace_id: UUID,
+    session_id: UUID,
+) -> tuple[UUID, UUID]:
+    async with factory() as s, s.begin():
+        doc = Document(
+            workspace_id=workspace_id,
+            filename="policy.pdf",
+            sanitized_filename="policy.pdf",
+            content_sha256=secrets.token_hex(32),
+            mime_type="application/pdf",
+            doc_type="digital",
+            size_bytes=128,
+            page_count=1,
+            status="ready",
+            original_storage_key=f"workspaces/{workspace_id}/policy.pdf",
+        )
+        s.add(doc)
+        await s.flush()
+        chunk = DocumentChunk(
+            workspace_id=workspace_id,
+            document_id=doc.id,
+            chunk_index=0,
+            primary_page=1,
+            page_numbers=[1],
+            section_heading="Sec 1",
+            content="BRPD-14 updated ceiling is BDT 75 lakh.",
+            normalized_text="brpd-14 updated ceiling is bdt 75 lakh",
+            token_count=10,
+            low_ocr_confidence=False,
+        )
+        s.add(chunk)
+        await s.flush()
+        conv = Conversation(
+            workspace_id=workspace_id,
+            owner_session_id=session_id,
+            title="Cited Thread",
+        )
+        s.add(conv)
+        await s.flush()
+        msg = Message(
+            conversation_id=conv.id,
+            role="assistant",
+            content_markdown="Ceiling is BDT 75 lakh [[c1]].",
+            status="complete",
+        )
+        s.add(msg)
+        await s.flush()
+        s.add(
+            MessageCitation(
+                message_id=msg.id,
+                citation_key="c1",
+                document_id=doc.id,
+                document_filename="policy.pdf",
+                chunk_id=chunk.id,
+                primary_page=1,
+                page_numbers=[1],
+                excerpt="BRPD-14 updated ceiling is BDT 75 lakh.",
+                low_ocr_confidence=False,
+                verified=True,
+            )
+        )
+        return doc.id, conv.id
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("via", ["workspace_delete", "anonymous_logout"])
+async def test_delete_cited_workspace_and_anon_logout_avoid_diamond_fk_collision(
+    db_engine: AsyncEngine,
+    tmp_path: Path,
+    via: str,
+) -> None:
+    await _cleanup_all(db_engine)
+    db_url = resolve_test_database_url()
+    settings = _make_settings(tmp_path, auth_transport="bearer", db_url=db_url)
+    storage = LocalObjectStorage(tmp_path)
+    app = create_app(settings=settings, engine=db_engine, storage=storage)
+    factory = create_session_factory(db_engine)
+    try:
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+            ) as client,
+        ):
+            sess, tok = await _bootstrap_session(client, "bearer")
+            ws_resp = await client.post(
+                "/api/v1/workspaces",
+                headers=_auth_headers("bearer", tok),
+                json={"name": f"Cited WS ({via})"},
+            )
+            ws_id = UUID(ws_resp.json()["id"])
+            await _seed_cited_workspace_fixture(
+                factory,
+                workspace_id=ws_id,
+                session_id=UUID(sess["session_id"]),
+            )
+            if via == "workspace_delete":
+                resp = await client.delete(
+                    f"/api/v1/workspaces/{ws_id}", headers=_auth_headers("bearer", tok)
+                )
+            else:
+                resp = await client.post(
+                    "/api/v1/auth/logout", headers=_auth_headers("bearer", tok)
+                )
+            assert resp.status_code == 200, resp.text
+            async with factory() as verify_s:
+                assert await verify_s.get(Workspace, ws_id) is None
+                assert (await verify_s.execute(select(MessageCitation))).scalars().all() == []
     finally:
         await _cleanup_all(db_engine)
