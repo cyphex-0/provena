@@ -47,7 +47,20 @@ export function useOriginalDocumentUrl(documentId: string | null, enabled = true
     [documentId, queryClient, queryKey],
   );
 
-  return { ...query, refreshOnce };
+  const refresh = useCallback(async () => {
+    if (!documentId) {
+      return null;
+    }
+    await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+    return queryClient.fetchQuery({
+      queryKey,
+      queryFn: () => getDocumentOriginalUrl(documentId),
+      staleTime: 0,
+      retry: false,
+    });
+  }, [documentId, queryClient, queryKey]);
+
+  return { ...query, refreshOnce, refresh };
 }
 
 export function useAssetUrl(assetId: string | null, enabled = true) {

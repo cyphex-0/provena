@@ -98,7 +98,7 @@ function stripBom(text: string): string {
 }
 
 /** Minimal RFC-4180 CSV parser preserving UTF-8 Bengali characters, quoted commas, and newlines. */
-function parseCsvRows(input: string): string[][] {
+export function parseCsvRows(input: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";

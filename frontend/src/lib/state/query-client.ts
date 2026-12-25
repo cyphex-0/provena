@@ -108,11 +108,16 @@ export async function fetchWithOneShotUrlRefresh<
       throw error;
     }
 
-    await options.queryClient.invalidateQueries({ queryKey: options.queryKey, exact: true });
+    await options.queryClient.invalidateQueries({
+      queryKey: options.queryKey,
+      exact: true,
+      refetchType: "none",
+    });
     const refreshed = await options.queryClient.fetchQuery({
       queryKey: options.queryKey,
       queryFn: options.getFreshUrl,
       staleTime: 0,
+      retry: false,
     });
     return options.executeWithUrl(refreshed.url, refreshed);
   }
@@ -134,11 +139,12 @@ export function createSignedUrlRefresher<TUrl extends SignedUrlPayload = SignedU
       return null;
     }
     refreshedUrls.add(failedUrl);
-    await queryClient.invalidateQueries({ queryKey, exact: true });
+    await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
     return queryClient.fetchQuery({
       queryKey,
       queryFn: fetcher,
       staleTime: 0,
+      retry: false,
     });
   };
 }
