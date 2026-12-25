@@ -421,7 +421,7 @@ describe("DemoLanding (Screen 1)", () => {
     expect(screen.queryByRole("region", { name: "Bot verification" })).not.toBeInTheDocument();
     expect(container.querySelector("script")).toBeNull();
 
-    rerender(<TurnstileGate mode="optional" required={true} />);
+    rerender(<TurnstileGate mode="optional" siteKey="" required={true} />);
     expect(screen.getByRole("region", { name: "Bot verification" })).toHaveAttribute(
       "data-turnstile-state",
       "awaiting-widget",

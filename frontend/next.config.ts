@@ -11,7 +11,7 @@ import type { NextConfig } from "next";
  * `worker-src 'self' blob:`, API/S3 origins, and `https://challenges.cloudflare.com`.
  */
 const nextConfig: NextConfig = {
-  output: "standalone",
+  output: process.env.VERCEL ? undefined : "standalone",
   poweredByHeader: false,
   turbopack: {
     rules: {
