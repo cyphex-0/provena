@@ -774,6 +774,21 @@ def _resolve_engine_and_storage(
     elif settings is not None:
         resolved_storage = create_object_storage(settings)
     else:
+        raw_backend = os.environ.get("STORAGE_BACKEND", "local").strip() or "local"
+        if raw_backend.lower() == "s3":
+            msg = (
+                "STORAGE_BACKEND='s3' requires full backend Settings env vars "
+                "(BYOK_*, DATABASE_URL, DATABASE_URL_DIRECT, and S3_*) when running "
+                "seed_demo.py without an explicit ObjectStorage instance; refusing "
+                "silent fallback to LocalObjectStorage."
+            )
+            raise ValueError(msg)
+        if raw_backend != "local":
+            msg = (
+                f"Unsupported STORAGE_BACKEND={raw_backend!r} in seed_demo.py; "
+                "expected 'local' or 's3'."
+            )
+            raise ValueError(msg)
         resolved_storage = LocalObjectStorage(os.environ.get("LOCAL_STORAGE_PATH", "/data/storage"))
     return resolved_engine, owns_engine, resolved_storage
 

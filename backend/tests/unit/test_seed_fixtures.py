@@ -9,7 +9,11 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from seed.seed_demo import DEMO_SEED_NAMESPACE, deterministic_uuid
+from seed.seed_demo import (
+    DEMO_SEED_NAMESPACE,
+    _resolve_engine_and_storage,
+    deterministic_uuid,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -211,3 +215,33 @@ def test_golden_eval_dataset_has_35_plus_cases_and_ab_runs() -> None:
         assert run["avg_inference_latency_ms"] is not None
         assert run["avg_pacing_delay_ms"] is not None
         assert run["avg_inference_latency_ms"] != run["avg_pacing_delay_ms"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("backend_value", ["s3", "S3", "gcs"])
+def test_resolve_storage_refuses_silent_local_fallback_when_settings_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    backend_value: str,
+) -> None:
+    monkeypatch.setenv("STORAGE_BACKEND", backend_value)
+    dummy_engine: Any = object()
+    with pytest.raises(ValueError, match="STORAGE_BACKEND"):
+        _resolve_engine_and_storage(settings=None, engine=dummy_engine, storage=None)
+
+
+@pytest.mark.unit
+def test_resolve_storage_defaults_to_local_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    monkeypatch.setenv("LOCAL_STORAGE_PATH", str(tmp_path))
+    dummy_engine: Any = object()
+    resolved_engine, owns_engine, resolved_storage = _resolve_engine_and_storage(
+        settings=None,
+        engine=dummy_engine,
+        storage=None,
+    )
+    assert resolved_engine is dummy_engine
+    assert owns_engine is False
+    assert resolved_storage.__class__.__name__ == "LocalObjectStorage"
