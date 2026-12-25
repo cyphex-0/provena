@@ -1,11 +1,33 @@
+import { Suspense } from "react";
+
+import { ProviderSettings } from "@/components/settings/provider-settings";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function SettingsPageFallback() {
+  return (
+    <div
+      className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:py-8"
+      aria-busy="true"
+      aria-label="Loading provider settings"
+    >
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-52" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </div>
+      <Skeleton className="h-80 w-full rounded-xl" />
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-foreground text-xl font-semibold tracking-tight">Provider Settings</h1>
-      <p className="text-muted-foreground mt-2 max-w-prose text-sm leading-relaxed">
-        BYOK provider configuration, task-based routing, fallback order, and usage metrics connect
-        here in the next phase.
-      </p>
-    </div>
+    <Suspense fallback={<SettingsPageFallback />}>
+      <ProviderSettings />
+    </Suspense>
   );
 }
